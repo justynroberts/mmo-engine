@@ -35,6 +35,10 @@ first.
 
 ## Done
 
+- 2026-11-29 — `/reset` starts a character over (`Sim::start_over`): asked twice (`/reset yes`), it makes a newcomer of
+  them in the start place with the starter kit, and keeps their name, bank and land. There was no way to try the
+  opening again under the same name (a new identity cannot take a name already claimed).
+
 - 2026-11-29 — Faces and a first hour. The unit frames show a face in place of a letter: a picture of the
   character's own model (their class's look and what they wear, a beast's own head), taken in a small studio of its
   own (`godot/scripts/faces.gd`, kept by look). The walk through is rebuilt (`tutorial.gd`): an opening page on

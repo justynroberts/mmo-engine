@@ -677,7 +677,7 @@ fn tell(clients: &mut Clients, slot: usize, from: u32, ch: u8, text: &str) {
 }
 
 /// The commands this module answers, for the help line.
-pub const HELP: &str = "/faction Name, /class Name, /claim, /unclaim, /plot [grow|name Name], /plots, /visit Plot, /guild create|invite|accept|leave|kick, /g words, /craft Name, /recipes, /skills, /title [Name|none], /talents, /talent Name, /respec, /look cape|helmet, /holds, /sail [Place], /unfurnish, /trade Name";
+pub const HELP: &str = "/faction Name, /class Name, /reset, /claim, /unclaim, /plot [grow|name Name], /plots, /visit Plot, /guild create|invite|accept|leave|kick, /g words, /craft Name, /recipes, /skills, /title [Name|none], /talents, /talent Name, /respec, /look cape|helmet, /holds, /sail [Place], /unfurnish, /trade Name";
 
 /// Handle a realm "/" command. Returns false if it is not one of ours.
 pub fn command(sim: &mut Sim, clients: &mut Clients, slot: usize, text: &str) -> bool {
@@ -694,6 +694,15 @@ pub fn command(sim: &mut Sim, clients: &mut Clients, slot: usize, text: &str) ->
             say(clients, slot, &line);
         }
         "talents" | "talent" | "respec" => sim.talent_command(slot, if cmd == "talents" { "list" } else { cmd.as_str() }, &rest),
+        "reset" => {
+            // Twice over, so a slip of the hand costs nothing.
+            if rest.trim() == "yes" {
+                sim.start_over(slot);
+                say(clients, slot, "You start over: a newcomer again, with a newcomer's kit. Your name, your bank and your land are as they were.");
+            } else {
+                say(clients, slot, "This starts your character over: level, class, bag, gear, coin, quests and skills all go; your name, your bank and your land stay. Type /reset yes to do it.");
+            }
+        }
         "claim" => claim(sim, clients, slot),
         "unclaim" => unclaim(sim, clients, slot),
         "plot" => plot(sim, clients, slot, &rest),

@@ -353,6 +353,39 @@ mod tests {
     }
 
     #[test]
+    fn starting_over_makes_a_newcomer_of_a_character_and_keeps_their_name() {
+        let mut g = GameFile::default_game();
+        g.levels = Some(proto::game::LevelsFile { cap: 10, base: 100.0, exponent: 1.0, might: 0.0, toughness: 0.0, discover_xp: 0, life: Default::default(), rewards: vec![], grow: Default::default() });
+        g.items.push(item("bread", 1));
+        g.items.push(item("gold", 1));
+        g.items.push(ItemDef { equip: Some(EquipFile { slot: GearSlot::Weapon, might: 0.1, toughness: 0.0, level: 1 }), ..item("sword", 4) });
+        g.items.push(ItemDef { equip: Some(EquipFile { slot: GearSlot::Armour, might: 0.0, toughness: 0.3, level: 5 }), ..item("plate", 9) });
+        g.starter = ["bread", "sword"].iter().map(|n| proto::realm::Stack { item: n.to_string(), count: 1 }).collect();
+        let mut s = Sim::new(g.build().unwrap(), World::from_boxes(512.0, 1, vec![]), 64, 20, 1);
+        let at = |s: &Sim, n: &str| s.items.iter().position(|i| i.name == n).unwrap();
+        let p = s.spawn(0).unwrap();
+        s.give_starter(p);
+        s.set_name(p, "Elvis", true);
+        // Some living: experience, a level, coin, better armour on, hurt.
+        s.ents.xp[p] = 900;
+        s.ents.level[p] = 5;
+        let (gold, plate) = (at(&s, "gold"), at(&s, "plate"));
+        s.give(p, gold, 30);
+        s.give(p, plate, 1);
+        let i = s.inv[p].iter().position(|b| b.0 as usize == plate + 1).unwrap();
+        assert!(s.equip(p, i));
+        s.ents.attrs[0][p] = 12.0;
+        s.start_over(p);
+        assert_eq!((s.ents.level[p], s.ents.xp[p], s.class[p]), (1, 0, 0));
+        assert_eq!((s.gear[p][0] as usize, s.gear[p][1]), (at(&s, "sword") + 1, 0), "the starter sword on, the plate gone");
+        let bag: Vec<usize> = s.inv[p].iter().filter(|b| b.0 != 0).map(|b| b.0 as usize - 1).collect();
+        assert_eq!(bag, vec![at(&s, "bread")], "a newcomer's bag: no gold, no plate");
+        assert_eq!(s.ents.attrs[0][p], 100.0, "whole again");
+        assert_eq!((s.ents.name[p].as_deref(), s.ents.name_claimed[p]), (Some("Elvis"), true));
+        assert!(s.ents.quests[p].is_empty());
+    }
+
+    #[test]
     fn gear_waits_for_its_level() {
         let mut g = GameFile::default_game();
         g.levels = Some(proto::game::LevelsFile { cap: 10, base: 1000.0, exponent: 1.0, might: 0.0, toughness: 0.0, discover_xp: 0, life: Default::default(), rewards: vec![], grow: Default::default() });

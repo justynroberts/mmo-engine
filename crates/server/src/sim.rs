@@ -1216,6 +1216,26 @@ impl Sim {
         self.repute[slot] = rec.towns.iter().map(|(n, v)| (n.clone(), (*v).clamp(-crate::repute::REPUTE_MAX, crate::repute::REPUTE_MAX))).collect();
     }
 
+    /// Start a player's character over (`/reset yes`): as a new one would stand in the start place, with the starter
+    /// kit, no class, level, quests, skills, standing or deeds. What is not the character's own person is kept: their
+    /// name, what is in the bank, land and mail.
+    pub fn start_over(&mut self, slot: usize) {
+        let (x, y) = self.start_place.and_then(|p| self.places.get(p)).map_or((self.ents.x[slot], self.ents.y[slot]), |p| (p.x, p.y));
+        let name = if self.ents.name_claimed[slot] { self.ents.name[slot].as_deref().unwrap_or("").to_string() } else { String::new() };
+        self.dismount(slot);
+        self.end_encounters(slot);
+        self.harm[slot].clear();
+        self.ents.fallen[slot] = false;
+        self.ents.hidden[slot] = false;
+        self.ents.back_at[slot] = 0;
+        self.restore_inv(slot, &[]);
+        self.gear[slot] = [0; proto::game::GEAR_SLOTS];
+        self.gear_ver[slot] = self.gear_ver[slot].wrapping_add(1);
+        self.restore(slot, &crate::store::Record { x, y, name, ..Default::default() });
+        self.reset_attrs(slot);
+        self.give_starter(slot);
+    }
+
     /// An inert copy of a neighbour zone's entity. It is visible to interest management and nothing else:
     /// not simulated, not targetable, not saved, not counted as a bot.
     pub fn spawn_ghost(&mut self, x: f32, y: f32, arch: u8) -> Option<usize> {
