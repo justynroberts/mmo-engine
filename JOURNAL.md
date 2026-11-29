@@ -35,6 +35,14 @@ first.
 
 ## Done
 
+- 2026-11-30 — Signing in by name. The desktop client's first screen takes a passphrase (or a recovery code): a free
+  name with one becomes a passphrase account, the same name and passphrase open it from any computer; a character
+  already made on this computer is given the passphrase (its identity wrapped under it, `/account wrap`, kept by
+  the server; `proto::secure::wrap_identity`) so it is reachable from elsewhere without starting over; a name that
+  is someone else's is refused before connecting (`/play/account`). `/recovery` shows the recovery code. Checked
+  against a server (`tools/check_signin.gd`, ten cases) and end to end (`a_named_character_can_be_given_...`).
+  No email: a lost passphrase is the recovery code or nothing.
+
 - 2026-11-29 — `/reset` starts a character over (`Sim::start_over`): asked twice (`/reset yes`), it makes a newcomer of
   them in the start place with the starter kit, and keeps their name, bank and land. There was no way to try the
   opening again under the same name (a new identity cannot take a name already claimed).

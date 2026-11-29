@@ -111,6 +111,16 @@ Test vector: account `Justyn`, passphrase `x y z` gives recovery code
 `299756db-cbb23a83-fe82fa08-88fc5bac-04dcb88e-4716273c-47751076-12676686-00f9`
 (account `"  justyn "` gives the same).
 
+A character made with a random identity (the desktop client's first run) can be given a passphrase later. The client
+wraps its identity under the passphrase identity: `wrapped = secret XOR blake3::derive_key("mmo-engine 1 account wrap",
+passphrase identity)` (its own inverse), and sends `/account wrap <64 hex>` in chat; `/account forget` takes it away.
+Only a character with a claimed name may. The server keeps the wrap by account tag and never sees the passphrase.
+
+`GET /play/account?name=NAME` (web gateway) says what the first screen needs before signing in:
+`{"taken": false}`, or `{"taken": true, "tag": "<account tag>", "wrap": "<64 hex>" | null}`. A client signs in by
+name and passphrase as: the passphrase identity itself when its tag is the name's (or the name is free), else the
+unwrapped `wrap` when that gives the name's tag, else a wrong passphrase. Brought up to date every two seconds.
+
 ## 5. Zones
 
 When the server is one zone of several it may send REDIRECT after it has handed your character to a neighbour. Do an

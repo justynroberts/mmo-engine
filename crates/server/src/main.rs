@@ -677,6 +677,12 @@ fn main() {
             tx.flush();
         }
         net::route_chat(&mut sim, &mut clients, hs.store.as_deref());
+        // Who holds which name, for the first screen's sign-in (`/play/account`): as it stands, every two seconds.
+        if sim.tick % (2 * sim.tick_hz.max(1)) == 0 {
+            if let Some(g) = &hs.gateway {
+                g.set_accounts(&clients.names, &sim.rs.wraps);
+            }
+        }
         // Names that changed this tick (spawns, removals, players renaming) go to the web gateway's table.
         if sim.names_all || !sim.ents.renamed.is_empty() {
             if let Some(g) = &hs.gateway {

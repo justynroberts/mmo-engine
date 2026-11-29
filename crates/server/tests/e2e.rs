@@ -2750,6 +2750,99 @@ fn names_of(web: SocketAddr, ids: &[u32]) -> serde_json::Value {
     serde_json::from_str(&body).unwrap()
 }
 
+/// Signing in by name: `/play/account` says whether a name is taken and by which account; a character made on one
+/// computer is given a passphrase (`/account wrap`, the client wraps its identity) and the wrap is handed out by
+/// name, opens to the same identity with the right passphrase and to another with a wrong one, and is kept across a
+/// restart; `/account forget` takes it away.
+#[test]
+fn a_named_character_can_be_given_a_passphrase_and_found_by_its_name() {
+    let dir = std::env::temp_dir().join(format!("mmo-e2e-acct-{}-{}", std::process::id(), free_udp()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let up = |dir: &PathBuf| {
+        let w: SocketAddr = format!("127.0.0.1:{}", free_tcp()).parse().unwrap();
+        let srv = start_in(dir.clone(), &["--web", &w.to_string()]);
+        let t = Instant::now();
+        while std::net::TcpStream::connect(w).is_err() {
+            assert!(t.elapsed() < Duration::from_secs(5), "web gateway never came up");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        (srv, w)
+    };
+    let account = |web: SocketAddr, name: &str| -> serde_json::Value {
+        let t = Instant::now();
+        loop {
+            let (code, body) = web_get(web, &format!("/play/account?name={name}"));
+            assert_eq!(code, 200, "{body}");
+            let v: serde_json::Value = serde_json::from_str(&body).unwrap();
+            // The table is brought up to date every two seconds: wait for what was just done to show.
+            if v["taken"] == true || t.elapsed() > Duration::from_secs(4) {
+                return v;
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        }
+    };
+    let secret = proto::secure::new_identity();
+    let tag = proto::secure::tag_of_secret(&secret);
+    let key = proto::secure::identity_from_passphrase("Elvis", "a long enough passphrase");
+    let wrapped = proto::secure::to_hex(&proto::secure::wrap_identity(&key, &secret));
+    {
+        let (srv, web) = up(&dir);
+        assert_eq!(account(web, "Elvis"), serde_json::json!({ "taken": false }));
+        assert_eq!(web_get(web, "/play/account").0, 400);
+        let mut me = connect_as(&srv, secret);
+        let mut other = connect(&srv);
+        // A passphrase before a name: refused.
+        me.say(proto::chat::channel::SAY, &format!("/account wrap {wrapped}"));
+        assert!(server_says(&mut me, &mut [&mut other]).contains("Take a name first"));
+        me.say(proto::chat::channel::NAME, "Elvis");
+        assert_eq!(server_says(&mut me, &mut [&mut other]), "You are now known as Elvis.");
+        let v = account(web, "elvis");
+        assert_eq!((v["taken"].clone(), v["tag"].as_str(), v["wrap"].clone()), (true.into(), Some(tag.as_str()), serde_json::Value::Null));
+        me.say(proto::chat::channel::SAY, &format!("/account wrap {wrapped}"));
+        assert!(server_says(&mut me, &mut [&mut other]).contains("passphrase is set"));
+        let t = Instant::now();
+        while account(web, "Elvis")["wrap"].is_null() {
+            assert!(t.elapsed() < Duration::from_secs(5), "the wrap never showed");
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        // Stopped as an operator would (it saves on the way out), keeping its folder for the restart.
+        assert!(Command::new("kill").arg("-TERM").arg(srv.child.id().to_string()).status().unwrap().success());
+        let mut srv = srv;
+        let t = Instant::now();
+        while srv.child.try_wait().unwrap().is_none() {
+            assert!(t.elapsed() < Duration::from_secs(5), "server did not exit on SIGTERM");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        std::mem::forget(std::mem::replace(&mut srv.dir, PathBuf::from("/nonexistent-keep")));
+    }
+    // Restarted: the wrap is still there, and opens to the same character with the passphrase, another without.
+    let (srv, web) = up(&dir);
+    let t = Instant::now();
+    let v = loop {
+        let v = account(web, "Elvis");
+        if v["wrap"].is_string() || t.elapsed() > Duration::from_secs(6) {
+            break v;
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    };
+    let got = proto::secure::from_hex32(v["wrap"].as_str().expect("kept across a restart")).unwrap();
+    assert_eq!(proto::secure::wrap_identity(&key, &got), secret);
+    let wrong = proto::secure::wrap_identity(&proto::secure::identity_from_passphrase("Elvis", "not it"), &got);
+    assert_ne!(proto::secure::tag_of_secret(&wrong), v["tag"].as_str().unwrap());
+    // Forgotten: only the computer it was made on opens it again.
+    let mut me = connect_as(&srv, secret);
+    let mut other = connect(&srv);
+    me.say(proto::chat::channel::SAY, "/account forget");
+    assert!(server_says(&mut me, &mut [&mut other]).contains("no longer opens"));
+    let t = Instant::now();
+    while account(web, "Elvis")["wrap"].is_string() {
+        assert!(t.elapsed() < Duration::from_secs(5), "the wrap was never taken away");
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    drop(srv);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn players_claim_names_that_stay_theirs_and_everyone_can_look_them_up() {
     let dir = std::env::temp_dir().join(format!("mmo-e2e-names-{}-{}", std::process::id(), free_udp()));

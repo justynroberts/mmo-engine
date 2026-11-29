@@ -499,6 +499,32 @@ impl MmoClient {
         GString::from(&unsafe { CStr::from_ptr(b.as_ptr()) }.to_string_lossy().to_string())
     }
 
+    /// The public tag of an identity (16 hex characters): what the server knows the account by. "" for a bad one.
+    #[func]
+    fn tag_of(identity: GString) -> GString {
+        proto::secure::from_hex32(&identity.to_string()).map_or(GString::new(), |s| GString::from(&proto::secure::tag_of_secret(&s)))
+    }
+
+    /// An identity wrapped under a key (both 64 hex characters), or unwrapped by the same call. "" for bad input.
+    #[func]
+    fn wrap_identity(key: GString, identity: GString) -> GString {
+        match (proto::secure::from_hex32(&key.to_string()), proto::secure::from_hex32(&identity.to_string())) {
+            (Some(k), Some(s)) => GString::from(&proto::secure::to_hex(&proto::secure::wrap_identity(&k, &s))),
+            _ => GString::new(),
+        }
+    }
+
+    /// The copyable recovery code of an identity, and the identity a typed code stands for ("" on a typo).
+    #[func]
+    fn recovery_code(identity: GString) -> GString {
+        proto::secure::from_hex32(&identity.to_string()).map_or(GString::new(), |s| GString::from(&proto::secure::recovery_code(&s)))
+    }
+
+    #[func]
+    fn identity_from_recovery(code: GString) -> GString {
+        proto::secure::parse_recovery_code(&code.to_string()).map_or(GString::new(), |s| GString::from(&proto::secure::to_hex(&s)))
+    }
+
     /// The identity for an account name and passphrase, so the player can log in from any device.
     #[func]
     fn identity_from_passphrase(account: GString, passphrase: GString) -> GString {

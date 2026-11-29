@@ -401,8 +401,12 @@ func _ask_join(why: String) -> void:
 	join = JoinScript.new()
 	add_child(join)
 	join.fail(why)
-	join.chosen.connect(func(server: String, who: String):
+	join.chosen.connect(func(server: String, who: String, identity: String, then_say: String):
 		join = null
+		if identity != "":
+			args["identity"] = identity
+		if then_say != "":
+			args["then_say"] = then_say
 		# "host" alone means the usual web port (https for a domain); the game's UDP port comes from /play/info.
 		args["web"] = HudScript.web_base(server)
 		args["host"] = HudScript.game_host(server)
@@ -802,6 +806,13 @@ func _start() -> void:
 	world_map.explored = explored
 	if args.has("name") and args["name"] is String:
 		net.set_display_name(String(args["name"]))
+	if args.get("then_say") is String:
+		# Once the name has been answered for: a passphrase for this computer's character.
+		var line := String(args["then_say"])
+		args.erase("then_say")
+		get_tree().create_timer(4.0).timeout.connect(func():
+			net.say(line, false)
+			hud.say("[color=#ffd27a]Your recovery code, the way back in without the passphrase: %s  (type /recovery to see it again)[/color]" % net.recovery_code(my_identity)))
 	if smoke:
 		_smoke()
 	if args.has("autoplay"): # --autoplay SECONDS: play as a new player would and report (scripts/autoplay.gd)
@@ -866,8 +877,22 @@ func _identity() -> String:
 	var path := "user://identity.txt"
 	if _hop.has("identity"):
 		return String(_hop["identity"])
+	if (smoke or args.has("shot")) and args.get("identity") is String and String(args["identity"]).length() == 64:
+		return String(args["identity"]) # --identity HEX: a test plays as that one, and nothing is written down
 	if smoke or args.has("shot") or args.has("guest"):
 		return net.new_identity() # a test or a screenshot never plays as (or renames) the player's own character
+	if args.get("identity") is String and String(args["identity"]).length() == 64:
+		# Signed in with a passphrase or a recovery code: that character is this computer's from now on (the one
+		# kept before is put aside, not lost).
+		var chosen_id := String(args["identity"])
+		if FileAccess.file_exists(path):
+			var was := FileAccess.get_file_as_string(path).strip_edges()
+			if was != chosen_id:
+				var keep := FileAccess.open("user://identity-%d.txt" % int(Time.get_unix_time_from_system()), FileAccess.WRITE)
+				keep.store_string(was)
+		var w := FileAccess.open(path, FileAccess.WRITE)
+		w.store_string(chosen_id)
+		return chosen_id
 	if FileAccess.file_exists(path):
 		return FileAccess.get_file_as_string(path).strip_edges()
 	var id: String = net.new_identity()
@@ -3139,6 +3164,9 @@ func _set_building(on: bool) -> void:
 		_end_blueprint()
 
 func _on_chat(text: String) -> void:
+	if text.strip_edges() == "/recovery": # this character's recovery code, only to us
+		hud.say("[color=#ffd27a]Your recovery code: %s. With your name, it opens this character from any computer: keep it safe, and never give it to anyone.[/color]" % net.recovery_code(my_identity))
+		return
 	if text.strip_edges() == "/walkthrough": # the first walk through again, from the top
 		tutorial.start(true)
 		return

@@ -60,6 +60,9 @@ pub struct Gateway {
     blocks: RwLock<crate::blocks::Feed>,
     /// Every entity's name by slot, with the id it was for (`/play/names`), and a player's look (`/play/looks`).
     names: RwLock<Vec<(u32, Arc<str>, Arc<str>)>>,
+    /// Claimed names (by `proto::names::key`): the account tag that holds each, and its identity wrapped under a
+    /// passphrase if it has one kept here (`realm::Saved::wraps`). For `/play/account`, asked before signing in.
+    accounts: RwLock<HashMap<String, (String, Option<String>)>>,
     pub stats: GwStats,
 }
 
@@ -86,13 +89,40 @@ pub struct WebCfg {
 
 impl Gateway {
     pub fn new(statics: Arc<crate::statics::Statics>) -> Arc<Gateway> {
-        Arc::new(Gateway { ports: Mutex::default(), per_ip: Mutex::default(), info: RwLock::new("{}".into()), statics, blocks: RwLock::new(crate::blocks::Feed::new()), names: RwLock::default(), stats: GwStats::default() })
+        Arc::new(Gateway { ports: Mutex::default(), per_ip: Mutex::default(), info: RwLock::new("{}".into()), statics, blocks: RwLock::new(crate::blocks::Feed::new()), accounts: RwLock::default(), names: RwLock::default(), stats: GwStats::default() })
     }
 
     /// Columns players changed this tick, as they now are.
     pub fn blocks_changed(&self, changes: Vec<(u32, Option<crate::blocks::Col>)>, owners: &[String]) {
         if let Ok(mut f) = self.blocks.write() {
             f.apply(changes, owners);
+        }
+    }
+
+    /// The claimed names and who holds them, as they stand (the sim thread calls this every couple of seconds).
+    pub fn set_accounts(&self, names: &HashMap<String, [u8; 32]>, wraps: &HashMap<String, String>) {
+        let fresh: HashMap<String, (String, Option<String>)> = names
+            .iter()
+            .map(|(k, id)| {
+                let tag = proto::secure::account_tag(id);
+                let wrap = wraps.get(&tag).cloned();
+                (k.clone(), (tag, wrap))
+            })
+            .collect();
+        if let Ok(mut t) = self.accounts.write() {
+            *t = fresh;
+        }
+    }
+
+    /// What `/play/account?name=` says of a name: whether it is taken, by which account tag, and its wrapped
+    /// identity if one is kept. Nothing here is secret (tags are on every built block; a wrap is as hard to open
+    /// as a passphrase account is to guess), and nothing is said of a name nobody holds but that it is free.
+    pub fn account_json(&self, name: &str) -> String {
+        let key = proto::names::key(name);
+        let found = self.accounts.read().ok().and_then(|t| t.get(&key).cloned());
+        match found {
+            Some((tag, wrap)) => serde_json::json!({ "taken": true, "tag": tag, "wrap": wrap }).to_string(),
+            None => serde_json::json!({ "taken": false }).to_string(),
         }
     }
 
@@ -385,6 +415,13 @@ fn serve(mut conn: TcpStream, cfg: &WebCfg, gw: &Gateway) -> std::io::Result<()>
                 return respond(&mut conn, 400, "text/plain", format!("at most {NAMES_MAX} ids").as_bytes());
             }
             respond(&mut conn, 200, "application/json", gw.names_json(&ids).as_bytes())
+        }
+        "/play/account" => {
+            // ?name=Elvis: is the name taken, and by whom (asked by the first screen before signing in).
+            match crate::ctl::query_get(&head.query, "name").filter(|n| !n.is_empty() && n.len() <= 64) {
+                Some(n) => respond(&mut conn, 200, "application/json", gw.account_json(&n).as_bytes()),
+                None => respond(&mut conn, 400, "text/plain", b"name=?"),
+            }
         }
         "/play/looks" => {
             // ?ids=1,2,3: the looks of those players that have one ("cape,helmet").

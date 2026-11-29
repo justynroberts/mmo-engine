@@ -1534,7 +1534,7 @@ fn state_json(c: &Ctl, limit: usize) -> String {
 }
 
 /// A query parameter, percent-decoded (`+` is a space).
-fn query_get(query: &str, key: &str) -> Option<String> {
+pub(crate) fn query_get(query: &str, key: &str) -> Option<String> {
     let raw = query.split('&').find_map(|kv| kv.strip_prefix(key).and_then(|v| v.strip_prefix('=')))?;
     let b = raw.as_bytes();
     let mut out = Vec::with_capacity(b.len());

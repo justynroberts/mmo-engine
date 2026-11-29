@@ -340,6 +340,27 @@ pub fn identity_public(secret: &[u8; 32]) -> [u8; 32] {
     PublicKey::from(&StaticSecret::from(*secret)).to_bytes()
 }
 
+/// The account tag of an identity secret (its public half's `account_tag`).
+pub fn tag_of_secret(secret: &[u8; 32]) -> String {
+    account_tag(&identity_public(secret))
+}
+
+/// An identity secret wrapped under a key, and unwrapped by the same call (it is its own inverse): the secret
+/// xored with a pad made from the key. For a character that already has a random identity (made on one computer,
+/// with no passphrase) to be reached with an account name and passphrase from anywhere: the key is the identity
+/// that name and passphrase give (`identity_from_passphrase`), and the server keeps the wrapped secret beside the
+/// name (`/play/account`). Whoever unwraps checks the result against the account's public tag, so a wrong
+/// passphrase is told apart from a right one. As hard to guess offline as a passphrase account itself: both come
+/// down to one Argon2id per guess, checked against a tag anyone may read.
+pub fn wrap_identity(key: &[u8; 32], secret: &[u8; 32]) -> [u8; 32] {
+    let pad = blake3::derive_key("mmo-engine 1 account wrap", key);
+    let mut out = [0u8; 32];
+    for i in 0..32 {
+        out[i] = secret[i] ^ pad[i];
+    }
+    out
+}
+
 /// An identity derived from an account name and a passphrase, so a player can log in from any
 /// device (or after losing everything) by typing the same two things. Argon2id makes each guess
 /// cost ~20 MiB and a few milliseconds. Nothing secret is stored server-side; the trade-off is that
@@ -528,6 +549,18 @@ impl ClientHs {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_wrapped_identity_comes_back_with_the_right_key_and_not_with_another() {
+        let secret = new_identity();
+        let key = identity_from_passphrase("Elvis", "a long enough passphrase");
+        let wrapped = wrap_identity(&key, &secret);
+        assert_ne!(wrapped, secret);
+        assert_eq!(wrap_identity(&key, &wrapped), secret);
+        let wrong = wrap_identity(&identity_from_passphrase("Elvis", "another passphrase"), &wrapped);
+        assert_ne!(tag_of_secret(&wrong), tag_of_secret(&secret), "a wrong passphrase gives another account's tag");
+        assert_eq!(tag_of_secret(&secret), account_tag(&identity_public(&secret)));
+    }
     use crate::wire::{decode_server, encode_welcome, ServerMsg, Welcome};
 
     const A: Addr = [10, 0, 0, 7, 0x1E, 0x61];

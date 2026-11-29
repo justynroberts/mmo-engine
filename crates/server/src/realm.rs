@@ -94,6 +94,10 @@ pub struct Saved {
     pub listings: Vec<crate::market::Listing>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub post: Vec<crate::market::Post>,
+    /// Accounts whose identity was made on one computer and later given a passphrase (`/account wrap`): the account
+    /// tag, and the identity wrapped under what the name and passphrase give (`proto::secure::wrap_identity`).
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub wraps: HashMap<String, String>,
     #[serde(default)]
     pub next_listing: u32,
     /// Letters waiting to be read (`mail.rs`).
@@ -141,6 +145,8 @@ pub struct State {
     /// Growing and ripe crops: (column key, layer) -> (crop name, tick it ripens).
     pub crops: HashMap<(u32, i16), (String, u32)>,
     pub runs: Vec<Run>,
+    /// Wrapped identities by account tag (`Saved::wraps`), handed out by the web gateway's `/play/account`.
+    pub wraps: HashMap<String, String>,
     next_phase: u32,
     /// Something kept between runs changed and should be saved.
     pub dirty: bool,
@@ -640,6 +646,7 @@ impl Sim {
             mail: self.market.mail.clone(),
             holds: self.holds_saved(),
             furniture: self.rs.furniture.clone(),
+            wraps: self.rs.wraps.clone(),
         }
     }
 
@@ -652,6 +659,7 @@ impl Sim {
         self.market.mail = saved.mail;
         self.holds_restore(&saved.holds);
         self.rs.furniture = saved.furniture;
+        self.rs.wraps = saved.wraps;
         self.market.next_id = saved.next_listing.max(self.market.listings.iter().map(|l| l.id + 1).max().unwrap_or(1)).max(1);
         self.rs.crops.clear();
         for c in saved.crops {
@@ -701,6 +709,27 @@ pub fn command(sim: &mut Sim, clients: &mut Clients, slot: usize, text: &str) ->
                 say(clients, slot, "You start over: a newcomer again, with a newcomer's kit. Your name, your bank and your land are as they were.");
             } else {
                 say(clients, slot, "This starts your character over: level, class, bag, gear, coin, quests and skills all go; your name, your bank and your land stay. Type /reset yes to do it.");
+            }
+        }
+        "account" => {
+            // `/account wrap HEX`: keep this character's identity wrapped under a passphrase (the client did the
+            // wrapping; the passphrase never comes here), so its name and passphrase open it from any computer.
+            let (sub, arg) = split(&rest);
+            let named = sim.ents.name_claimed[slot];
+            match (sub.as_str(), sim.tag_of(slot)) {
+                ("wrap", Some(tag)) if named && arg.len() == 64 && arg.bytes().all(|b| b.is_ascii_hexdigit()) => {
+                    sim.rs.wraps.insert(tag, arg.to_lowercase());
+                    sim.rs.dirty = true;
+                    say(clients, slot, "Your passphrase is set: your name and passphrase now open this character from any computer.");
+                }
+                ("wrap", Some(_)) if !named => say(clients, slot, "Take a name first: the account goes by it."),
+                ("forget", Some(tag)) => {
+                    let had = sim.rs.wraps.remove(&tag).is_some();
+                    sim.rs.dirty |= had;
+                    say(clients, slot, if had { "Your passphrase no longer opens this character: only this computer does." } else { "This character has no passphrase kept here." });
+                }
+                (_, None) => say(clients, slot, "Guests have no account."),
+                _ => say(clients, slot, "Set a passphrase from the game's first screen: type one there with your name."),
             }
         }
         "claim" => claim(sim, clients, slot),

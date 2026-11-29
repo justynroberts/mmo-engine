@@ -3,7 +3,9 @@ extends CanvasLayer
 ## here instead of assuming this machine. What was typed is kept in user://join.cfg for next time; the server field
 ## starts from res://default_server.txt (written by scripts/package_godot.sh) the first time.
 
-signal chosen(server: String, name: String)
+## The server, the name, the identity to play as (64 hex characters; "" for the one kept on this computer), and a
+## line to say once in the world ("" for none: `/account wrap ...` when a passphrase was just given to a character).
+signal chosen(server: String, name: String, identity: String, then_say: String)
 
 const HUD := preload("res://scripts/hud.gd")
 const SAVED := "user://join.cfg"
@@ -26,6 +28,9 @@ var platform_override := ""
 var _update := {}          # what the server offers: {version, size, sha256}
 var _dl: HTTPRequest       # the download, while it runs
 var name_in := LineEdit.new()
+var pass_in := LineEdit.new()  # a passphrase, or a recovery code; empty plays as the character kept on this computer
+var _go_btn: Button
+var _busy := false
 var note := Label.new()
 
 func _ready() -> void:
@@ -75,8 +80,17 @@ func _ready() -> void:
 	name_in.placeholder_text = "Who you will be known as"
 	name_in.max_length = 24
 	who.add_child(_field(name_in))
-	name_in.custom_minimum_size = Vector2(260, 34)
+	name_in.custom_minimum_size = Vector2(220, 34)
 	row.add_child(who)
+	var secret := VBoxContainer.new()
+	secret.add_child(_label("Passphrase (optional)"))
+	pass_in.placeholder_text = "To play from any computer"
+	pass_in.secret = true
+	pass_in.max_length = 200
+	pass_in.tooltip_text = "With a passphrase your name and passphrase open your character from any computer. Without one, it lives only on this computer. A recovery code works here too."
+	secret.add_child(_field(pass_in))
+	pass_in.custom_minimum_size = Vector2(220, 34)
+	row.add_child(secret)
 	var go := Button.new()
 	go.text = "Enter the world"
 	go.custom_minimum_size = Vector2(170, 34)
@@ -84,6 +98,7 @@ func _ready() -> void:
 	go.add_theme_font_override("font", HUD.TITLE)
 	go.add_theme_font_size_override("font_size", 17)
 	go.pressed.connect(_go)
+	_go_btn = go
 	for state in ["normal", "hover", "pressed", "focus"]:
 		var box := StyleBoxFlat.new()
 		box.bg_color = Color(0.05, 0.055, 0.065, 0.92 if state != "hover" else 0.98)
@@ -111,7 +126,8 @@ func _ready() -> void:
 	_check_update.call_deferred()
 	_check_folder.call_deferred()
 	server_in.text_submitted.connect(func(_t): name_in.grab_focus())
-	name_in.text_submitted.connect(func(_t): _go())
+	name_in.text_submitted.connect(func(_t): pass_in.grab_focus())
+	pass_in.text_submitted.connect(func(_t): _go())
 	(name_in if server_in.text != "" else server_in).grab_focus.call_deferred()
 
 ## The title art, alive: the sun's rays turn and breathe, mist drifts through the valleys, the water glints, and
@@ -476,6 +492,8 @@ func _field(e: LineEdit) -> LineEdit:
 	return e
 
 func _go() -> void:
+	if _busy:
+		return
 	var server := server_in.text.strip_edges().trim_suffix("/")
 	var who := name_in.text.strip_edges()
 	if server == "":
@@ -484,12 +502,86 @@ func _go() -> void:
 	if who == "":
 		note.text = "Pick a name."
 		return
+	_busy = true
+	_go_btn.disabled = true
+	note.text = "Checking..."
+	var r: Array = await _sign_in(server, who, pass_in.text.strip_edges())
+	_busy = false
+	_go_btn.disabled = false
+	if String(r[0]) != "":
+		note.text = String(r[0])
+		return
 	var cfg := ConfigFile.new()
 	cfg.set_value("join", "server", server)
 	cfg.set_value("join", "name", who)
 	cfg.save(SAVED)
-	chosen.emit(server, who)
+	chosen.emit(server, who, String(r[1]), String(r[2]))
 	queue_free()
+
+## Who to play as: [why not ("" when fine), identity ("" for this computer's), a line to say once in].
+##   no passphrase: this computer's character, unless the name is someone else's;
+##   a recovery code: the character it stands for;
+##   a passphrase: a name nobody holds becomes a passphrase account; a name held by a passphrase account, or one
+##   whose identity is kept wrapped, opens with the right passphrase; a name held by this computer's character gets
+##   the passphrase (its identity wrapped under it, kept by the server).
+func _sign_in(server: String, who: String, secret: String) -> Array:
+	var acct := await _account(server, who)
+	var mine := _local_tag()
+	if acct.is_empty():
+		# An older server (no /play/account), or it did not answer: as before, this computer's character.
+		return ["", "", ""] if secret == "" else ["This server cannot sign in with a passphrase yet: leave it empty to play.", "", ""]
+	var taken := bool(acct.get("taken", false))
+	var tag := String(acct.get("tag", ""))
+	var lib = ClassDB.instantiate("MmoClient")
+	var out := ["", "", ""]
+	if secret == "":
+		if taken and tag != mine:
+			out = ["\"%s\" is someone's already. If it is yours, type its passphrase or recovery code." % who, "", ""]
+	elif lib.identity_from_recovery(secret) != "":
+		var id: String = lib.identity_from_recovery(secret)
+		if taken and lib.tag_of(id) != tag:
+			out = ["That recovery code is not %s's." % who, "", ""]
+		else:
+			out = ["", id, ""]
+	elif secret.length() < 8:
+		out = ["A passphrase needs eight characters or more (a few words is best).", "", ""]
+	else:
+		var key: String = lib.identity_from_passphrase(who, secret)
+		if not taken or lib.tag_of(key) == tag:
+			out = ["", key, ""] # a new passphrase account, or signing in to one
+		else:
+			var wrap := String(acct["wrap"]) if acct.get("wrap") is String else ""
+			var opened: String = lib.wrap_identity(key, wrap) if wrap != "" else ""
+			if opened != "" and lib.tag_of(opened) == tag:
+				out = ["", opened, ""]
+			elif tag == mine:
+				# This computer's character: it gets the passphrase, so it can be played from anywhere.
+				out = ["", "", "/account wrap " + String(lib.wrap_identity(key, _local_identity()))]
+			else:
+				out = ["Wrong passphrase for %s (or the name is someone else's)." % who, "", ""]
+	lib.free()
+	return out
+
+## What the server says of a name ({} when it cannot say).
+func _account(server: String, who: String) -> Dictionary:
+	var got = await _get_json("%s/play/account?name=%s" % [_web(server), who.uri_encode()], 4.0)
+	return got if got is Dictionary else {}
+
+## The character kept on this computer: its identity and account tag ("" when there is none yet).
+var local_override := ""   # tools/check_signin.gd: a computer's character to try with, never the real one
+func _local_identity() -> String:
+	if local_override != "":
+		return local_override
+	return FileAccess.get_file_as_string("user://identity.txt").strip_edges() if FileAccess.file_exists("user://identity.txt") else ""
+
+func _local_tag() -> String:
+	var id := _local_identity()
+	if id == "":
+		return ""
+	var lib = ClassDB.instantiate("MmoClient")
+	var t: String = lib.tag_of(id)
+	lib.free()
+	return t
 
 ## Shown again when the server could not be reached, with why.
 func fail(msg: String) -> void:
