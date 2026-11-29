@@ -1152,7 +1152,12 @@ static func time_words(phase: float, night: float) -> String:
 
 # ---------------------------------------------------------------- the pieces
 
-## A unit frame: a portrait with an initial, a name, bars, and badges underneath.
+## Their faces, for the two frames (null: the letter).
+func set_faces(mine: Texture2D, theirs: Texture2D) -> void:
+	me_frame.set_face(mine)
+	target_frame.set_face(theirs)
+
+## A unit frame: a portrait (their face, or an initial until it is taken), a name, bars, and badges underneath.
 class Frame extends Control:
 	const W := 290.0
 	var title := ""
@@ -1162,6 +1167,12 @@ class Frame extends Control:
 	var badges: Array = []
 	var hostile := false
 	var title_col := TEXT  # the name's colour: a foe's con
+	var face: Texture2D    # their picture (scripts/faces.gd), when one has been taken: else the letter
+
+	func set_face(t: Texture2D) -> void:
+		if t != face:
+			face = t
+			queue_redraw()
 
 	func _init() -> void:
 		custom_minimum_size = Vector2(W, 64)
@@ -1191,8 +1202,12 @@ class Frame extends Control:
 		draw_rect(pr, Color("c8503c") if hostile else ACCENT, false, 1.5)
 		var isz := 26
 		var tf: Font = title_font if title_font else font
-		var iw := tf.get_string_size(initial, HORIZONTAL_ALIGNMENT_LEFT, -1, isz).x
-		draw_string(tf, pr.position + Vector2((pr.size.x - iw) / 2.0, pr.size.y / 2.0 + 9), initial, HORIZONTAL_ALIGNMENT_LEFT, -1, isz, Color("ff9a80") if hostile else ACCENT)
+		if face != null:
+			draw_texture_rect(face, pr.grow(-1.0), false)
+			draw_rect(pr, Color("c8503c") if hostile else ACCENT, false, 1.5)
+		else:
+			var iw := tf.get_string_size(initial, HORIZONTAL_ALIGNMENT_LEFT, -1, isz).x
+			draw_string(tf, pr.position + Vector2((pr.size.x - iw) / 2.0, pr.size.y / 2.0 + 9), initial, HORIZONTAL_ALIGNMENT_LEFT, -1, isz, Color("ff9a80") if hostile else ACCENT)
 		var x := h
 		var bw := W - x - 8
 		draw_string(tf, Vector2(x, 20), title, HORIZONTAL_ALIGNMENT_LEFT, bw - 60, 15, title_col)

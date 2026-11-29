@@ -7,7 +7,7 @@ extends Node3D
 ## Run:  godot --path godot -- --host 127.0.0.1 --udp 7777 --web 127.0.0.1:8081 (without --host it asks: scripts/join.gd)
 ## Test: add --smoke --admin 127.0.0.1:8080 to run a scripted session headless and exit 0 on success.
 ## Class: --class knight (default), barbarian, mage or rogue. --guest plays a throwaway character, not this machine's own.
-## Screenshots: --say TEXT says it (or runs a "/" command) five seconds in, --blueprint N lays blueprint N out beside you in build mode, --breaking holds the break button (build mode), --zoom N sets the camera distance, --walk X,Y (or near) steers to that world point (or beside the nearest building) first, --build starts in build mode, --map opens the world map (--map_zoom N zoomed in on you), --fpv in first person (--pitch R to look up or down), --open bag|auction (--open_after S) opens that window, --time 0..1 pins the time of day (0.25 noon, 0.58 sunset, 0.75 midnight), --shot FILE --shot_after SECONDS saves a frame and quits. --autoplay SECONDS plays as a new player would (quests, fights, rising) and prints what happened (AUTO lines, scripts/autoplay.gd).
+## Screenshots: --say TEXT says it (or runs a "/" command) five seconds in, --blueprint N lays blueprint N out beside you in build mode, --breaking holds the break button (build mode), --zoom N sets the camera distance, --walk X,Y (or near) steers to that world point (or beside the nearest building) first, --build starts in build mode, --tab picks the nearest target, --tutorial N shows the walk through's opening page (0) or step N, --map opens the world map (--map_zoom N zoomed in on you), --fpv in first person (--pitch R to look up or down), --open bag|auction (--open_after S) opens that window, --time 0..1 pins the time of day (0.25 noon, 0.58 sunset, 0.75 midnight), --shot FILE --shot_after SECONDS saves a frame and quits. --autoplay SECONDS plays as a new player would (quests, fights, rising) and prints what happened (AUTO lines, scripts/autoplay.gd).
 
 const HudScript := preload("res://scripts/hud.gd")
 const WorldData := preload("res://scripts/world_data.gd")
@@ -132,6 +132,7 @@ const FAIR_FOLK := ["Fair Trader", "Ceannaí Aonaigh", "Ceannai Aonaigh"]
 const BOSS_MUSIC_SECS := 45.0
 const BeastScript := preload("res://scripts/beast.gd")
 const AnimalScript := preload("res://scripts/animal.gd")
+const FacesScript := preload("res://scripts/faces.gd")
 ## The lit windows round us (proto::chat::channel::LIT): "x,y" of a house's middle -> [who is in, an inn].
 var lit := {}
 var _daypart := ""      # the part of the day last heard (dawn, day, dusk, night), for the bells
@@ -170,6 +171,7 @@ var _players := {}          # ids of the players about (those with a class), for
 var classui: CanvasLayer    # choosing a class: scripts/classpick.gd
 var settingsui: CanvasLayer # volumes, graphics, full screen: scripts/settings.gd
 var tutorial: CanvasLayer   # the first walk through: scripts/tutorial.gd
+var faces: Node             # pictures for the unit frames, from the models themselves: scripts/faces.gd
 var _walked := 0.0          # distance walked (for the tutorial)
 var _seen_target := 0
 var _walk_from := Vector2.INF
@@ -370,6 +372,8 @@ func _ready() -> void:
 	journal.settings_requested.connect(func(): settingsui.open())
 	tutorial = TutorialScript.new()
 	add_child(tutorial)
+	faces = FacesScript.new()
+	add_child(faces)
 	bubbles = BubblesScript.new()
 	bubbles.cam = cam
 	add_child(bubbles)
@@ -819,6 +823,8 @@ func _start() -> void:
 				socialui.toggle()
 			else:
 				bagui.toggle(net.bag()))
+	if args.has("tab"): # --tab: pick the nearest as our target a few seconds in (with --shot)
+		get_tree().create_timer(6.0).timeout.connect(func(): _cycle_target(false))
 	if args.has("say"): # --say TEXT: say it (a "/" command too) a few seconds in (with --shot)
 		get_tree().create_timer(5.0).timeout.connect(func(): net.say(String(args["say"]), false))
 	if args.has("blueprint"): # --blueprint N: in build mode, lay blueprint N out a few blocks south of us (with --shot)
@@ -1174,6 +1180,7 @@ func _process(delta: float) -> void:
 		badges.append("SAFE" if _in_safe() else "PVP") # other players can hurt you here, or cannot
 	var sub := cls.capitalize() if my_level <= 0 else "%s, level %d" % [cls.capitalize(), my_level]
 	hud.set_player(_name(self_id) if self_id != 0 else cls.capitalize(), sub, cls.left(1).to_upper(), _bars(me_e, true), badges)
+	hud.set_faces(_face_of(self_id), _face_of(target_id) if target_id != 0 else null)
 	var others := []
 	for e in list:
 		if e["id"] != self_id:
@@ -2694,15 +2701,33 @@ func _apply_settings(v: Dictionary) -> void:
 
 ## The tutorial: started for a new character once we are in (and have chosen a class), and told what we do.
 func _tutorial_frame() -> void:
-	if _loading or smoke or args.has("shot") or classui.is_open():
+	if _loading or smoke or (args.has("shot") and not args.has("tutorial")) or classui.is_open():
 		return
+	if args.has("tutorial") and not _tutorial_offered: # --tutorial N: the opening page (0) or step N, to look at
+		_tutorial_offered = true
+		tutorial.preview(int(args["tutorial"]))
 	if not tutorial.running():
-		if not TutorialScript.done() and my_level <= 2 and int(_progress.get("xp", 0)) < 100 and (classes.is_empty() or my_class > 0) and not _tutorial_offered:
+		# A new character, or one who left the walk through half way (it picks up where it stopped).
+		if not TutorialScript.done() and my_level <= 3 and (classes.is_empty() or my_class > 0) and not _tutorial_offered:
 			_tutorial_offered = true
 			_walk_from = me_pos
 			_walked = 0.0
 			tutorial.start()
 		return
+	if tutorial.reading():
+		_walk_from = me_pos
+		return
+	# What has been done, as the world shows it: a quest in hand, one handed in, the bag opened.
+	var handed := false
+	for q in questui._mine:
+		handed = handed or int(q["state"]) == 2
+	if not questui._mine.is_empty():
+		tutorial.did("quest")
+	if handed:
+		tutorial.did("handin")
+	if bagui.is_open():
+		tutorial.did("bag")
+	_tutorial_point()
 	# Steps walked, not jumps (arriving, a respawn): anything over a stride in one frame does not count.
 	var stride := me_pos.distance_to(_walk_from)
 	if stride < 3.0:
@@ -2713,6 +2738,37 @@ func _tutorial_frame() -> void:
 	if target_id != 0 and target_id != _seen_target:
 		tutorial.did("target")
 	_seen_target = target_id
+
+## The walk through's arrow: to the nearest one with work for us (in sight, else where the map marks one), or to
+## where the nearest quest in hand sends us; as an angle on the screen, from the way the camera looks.
+func _tutorial_point() -> void:
+	var what: String = tutorial.points()
+	var to := Vector2.INF
+	var name := ""
+	if what == "giver":
+		var marks: Dictionary = questui.marks(my_level, me_pos)
+		for e in net.entities():
+			var kind := _name(e["id"]).get_slice("|", 0)
+			if String(marks.get(kind, "")) == "!" and me_pos.distance_to(e["position"]) < me_pos.distance_to(to):
+				to = e["position"]
+				name = kind
+		if to == Vector2.INF:
+			for mk in _map_marks():
+				if String(mk[1]) == "!" and me_pos.distance_to(mk[0]) < me_pos.distance_to(to):
+					to = mk[0]
+					name = "Someone with work"
+	elif what == "goal":
+		var homes: Dictionary = info.get("homes", {}) if info.get("homes") is Dictionary else {}
+		for g in questui.goals(homes):
+			if g is Array and g.size() >= 2 and g[0] is Vector2 and me_pos.distance_to(g[0]) < me_pos.distance_to(to):
+				to = g[0]
+				name = String(g[1])
+	if to == Vector2.INF:
+		tutorial.point("", 0.0, 0.0)
+		return
+	var f := -cam.global_transform.basis.z
+	var ahead := Vector2(f.x, f.z)
+	tutorial.point(name, me_pos.distance_to(to), ahead.angle_to(to - me_pos) if ahead.length() > 0.01 else 0.0)
 
 ## How to draw an entity: a player by their class's look (or, for us before choosing, the --class asked for), a bot
 ## as the theme likes ("").
@@ -3083,6 +3139,11 @@ func _set_building(on: bool) -> void:
 		_end_blueprint()
 
 func _on_chat(text: String) -> void:
+	if text.strip_edges() == "/walkthrough": # the first walk through again, from the top
+		tutorial.start(true)
+		return
+	if text.strip_edges().begins_with("/sit"):
+		tutorial.did("rest")
 	if text.begins_with("/name "):
 		net.set_display_name(text.trim_prefix("/name ").strip_edges())
 		return
@@ -3487,7 +3548,18 @@ const LOOK_PARTS := {
 
 ## Dress a player's model in their look ("cape,helmet,weapon look"): the cape (and a mage's hat) in its colour, the
 ## helmet shown or not, and in the hand the part nearest the weapon's look. "" puts the model back as it came.
+## The face for someone's frame (null until it has been taken): one for each kind of bot, and for a player one
+## for how they look now (their class's look and what they wear).
+func _face_of(id: int) -> Texture2D:
+	if id == 0 or not ents.has(id) or faces == null:
+		return null
+	var node := ents[id] as Node3D
+	var look := String(node.get_meta("look", ""))
+	var key := "p|%d|%s|%s" % [id, look, String(node.get_meta("dress", ""))] if _players.has(id) or id == net.get_self_id() else ("b|%s" % look if look != "" else "b||%d" % id) # (a bot with no look of its own is drawn by its id)
+	return faces.of(key, node)
+
 func _dress(node: Node3D, code: String) -> void:
+	node.set_meta("dress", code)
 	var parts := code.split(",")
 	var cape := Color(parts[0]) if parts.size() > 0 and parts[0].begins_with("#") else Color.WHITE
 	var helmet := parts.size() < 2 or parts[1] != "0"

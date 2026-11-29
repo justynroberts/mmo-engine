@@ -35,6 +35,13 @@ first.
 
 ## Done
 
+- 2026-11-29 — Faces and a first hour. The unit frames show a face in place of a letter: a picture of the
+  character's own model (their class's look and what they wear, a beast's own head), taken in a small studio of its
+  own (`godot/scripts/faces.gd`, kept by look). The walk through is rebuilt (`tutorial.gd`): an opening page on
+  where the newcomer is and what there is to do, then nine steps ticked off by doing them (walk, take work, hand it
+  in, the bag, a target, strike, cast, rest), with an arrow and a distance to the nearest "!" or the quest's goal;
+  it picks up where it was left, and `/walkthrough` shows it again. Not yet played through by a person.
+
 - 2026-11-28 — The fallen screen says what did it and what unworn gear would have helped (`fallen.gd` `set_cause`,
   `set_advice`, from the server's two lines). A new character puts on what of the starter kit can be worn (the
   sword and the tunic lay in the bag: `Sim::give_starter`). The autoplay farms: out of town with seeds or soil to
