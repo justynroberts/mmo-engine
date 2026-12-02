@@ -36,6 +36,9 @@ uniform vec2 map_origin;
 uniform float map_size = 96.0;
 uniform float wind = 0.3;
 uniform float sea_level = -1000.0;
+uniform sampler2D region_a : filter_linear, repeat_disable; // regions.gd: r Burren, g bog, b mountain heath, a coast
+uniform sampler2D region_b : filter_linear, repeat_disable; // r oakwood, g lake country
+uniform float region_size = 0.0;
 global uniform vec2 world_cold_band; // land.gd: fully cold north of x, none south of y (world z)
 global uniform float world_relief;   // theme.gd: snow lines scaled for a world with taller land
 global uniform float world_autumn;  // life.gd: the year's turn to gold, 0 .. 1
@@ -43,6 +46,8 @@ varying vec3 wp;
 varying float tip;
 varying float cold;
 varying float flower; // 0 a plain blade, else which flower its tip carries (1..5)
+varying vec4 ra;
+varying vec2 rb;
 float h(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float n(vec2 p) {
 	vec2 i = floor(p); vec2 f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
@@ -60,6 +65,13 @@ void vertex() {
 	float slope = abs(at(p + vec2(e, 0)).r - at(p - vec2(e, 0)).r) + abs(at(p + vec2(0, e)).r - at(p - vec2(0, e)).r);
 	cold = 1.0 - smoothstep(world_cold_band.x, world_cold_band.y, p.y + 220.0 * (fbm(p / 300.0) - 0.5)); // as the ground
 	float grow = g.y;
+	ra = vec4(0.0);
+	rb = vec2(0.0);
+	if (region_size > 0.0) {
+		ra = texture(region_a, p / region_size);
+		rb = texture(region_b, p / region_size).rg;
+		grow *= 1.0 - 0.8 * ra.r * smoothstep(0.4, 0.6, n(p * 0.12)); // the Burren's grass grows in the cracks only
+	}
 	grow *= 1.0 - smoothstep(1.2, 2.0, slope);              // steep ground is rock
 	float snow_line = mix(26.0, 16.0, cold) * world_relief;
 	grow *= 1.0 - smoothstep(snow_line, snow_line + 6.0, g.x); // high ground is snow, lower in the north
@@ -71,6 +83,7 @@ void vertex() {
 	// stubble to knee-high meadow, so no two fields look the same.
 	float lush = n(p * 0.018) * 0.65 + n(p * 0.06 + 13.0) * 0.35;
 	off.y *= mix(0.3, 1.0, smoothstep(0.3, 0.75, lush)) * mix(1.0, 0.65, cold); // the north's tussock is short
+	off.y *= 1.0 - 0.45 * ra.a + 0.35 * ra.g + 0.25 * rb.y; // salt-bitten short on the coast, rank on the bog, lush by the lakes
 	// Wildflowers: a few blades in the warm meadows carry a flower, thick in some drifts and absent in others.
 	float drift = smoothstep(0.5, 0.75, n(p * 0.045 + 7.0));
 	flower = step(1.0 - 0.06 * drift * (1.0 - cold), h(floor(p * 9.0))) * (1.0 + floor(h(floor(p * 9.0) + 5.3) * 5.0));
@@ -98,13 +111,30 @@ void fragment() {
 	c = mix(c, mix(cb, ct, tip) * (0.9 + 0.2 * h(floor(q * 3.0))), cold);
 	// Autumn: blades gone over to straw, rust at the tips.
 	c = mix(c, mix(vec3(0.58, 0.48, 0.22), vec3(0.66, 0.42, 0.20), tip), world_autumn * (1.0 - cold) * 0.6);
-	// A flower at the tip: buttercup, daisy, clover, poppy or cornflower.
+	// The regions: rust and olive moor grass on the bog, heather on the mountains, darker under the oaks.
+	vec3 moor = mix(vec3(0.42, 0.34, 0.18), vec3(0.66, 0.50, 0.26), tip);
+	c = mix(c, moor * (0.9 + 0.2 * h(floor(q * 3.0))), ra.g * 0.8);
+	vec3 heath = mix(vec3(0.30, 0.24, 0.24), vec3(0.52, 0.34, 0.46), tip);
+	c = mix(c, heath * (0.9 + 0.2 * h(floor(q * 3.0))), ra.b * 0.7 * (1.0 - cold * 0.5));
+	c = mix(c, c * vec3(0.78, 0.9, 0.78), rb.x * 0.6);
+	// A flower at the tip: buttercup, daisy, clover, poppy or cornflower; bog cotton on the bog, thrift on the coast,
+	// heather bells on the mountains, gentian in the Burren.
 	vec3 fc = flower < 1.5 ? vec3(0.96, 0.82, 0.22) : flower < 2.5 ? vec3(0.96, 0.95, 0.90) : flower < 3.5 ? vec3(0.70, 0.45, 0.78) : flower < 4.5 ? vec3(0.88, 0.22, 0.18) : vec3(0.40, 0.55, 0.92);
+	fc = mix(fc, vec3(0.97, 0.97, 0.94), step(0.5, ra.g));
+	fc = mix(fc, vec3(0.90, 0.55, 0.68), step(0.5, ra.a));
+	fc = mix(fc, vec3(0.66, 0.40, 0.70), step(0.5, ra.b));
+	fc = mix(fc, vec3(0.20, 0.35, 0.90), step(0.5, ra.r));
 	c = mix(c, fc, step(0.5, flower) * smoothstep(0.7, 0.95, tip));
 	ALBEDO = pow(c, vec3(2.2));
 	ROUGHNESS = 1.0;
 	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz); // both sides lit as the ground is: no dark backs
 }"""
+
+## Hibernia's regions (regions.gd maps), so the blades take their region's colour and height.
+func set_regions(a: Texture2D, b: Texture2D, size: float) -> void:
+	_mat.set_shader_parameter("region_a", a)
+	_mat.set_shader_parameter("region_b", b)
+	_mat.set_shader_parameter("region_size", size)
 
 func setup(p_world: RefCounted) -> void:
 	world = p_world

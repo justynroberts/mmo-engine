@@ -2,7 +2,8 @@ extends SceneTree
 ## The fantasy theme's look at given points of a world file, with no server: for comparing what the theme draws.
 ##   godot --path godot --script res://tools/preview.gd -- --world FILE [--game game.json] --at X,Y[;X,Y...]
 ##       --out PREFIX [--zoom 34] [--time 0.3] [--pitch 0.85] [--yaw 0.6] [--size 1280x720] [--blocks DIR] [--info FILE]
-##       [--wet 0..1] [--puddles 0..1] [--autumn 0..1] [--snow 0..1] [--rain 0..1] [--exposure N]
+##       [--wet 0..1] [--puddles 0..1] [--autumn 0..1] [--snow 0..1] [--rain 0..1] [--exposure N] [--season autumn]
+## --info also gives the named places (its locations), which Hibernia's regions dress (regions.gd sites).
 ## --blocks draws what is built, from a server's <world>.blocks.d region files; --info takes a server's /play/info
 ## (saved to a file) for its realm, so dungeon interiors are drawn.
 ## Saves PREFIX_0.png, PREFIX_1.png ... one per point, and prints the settlement each point is in.
@@ -34,15 +35,20 @@ func _run() -> void:
 		var g = JSON.parse_string(FileAccess.get_file_as_string(String(a["game"])))
 		if g is Dictionary:
 			for p in g.get("places", []):
-				info["locations"].append({"title": p.get("name", ""), "x": p.get("x", 0.0), "y": p.get("y", 0.0), "r": p.get("r", 0.0)})
-	if a.has("info"): # a server's /play/info, saved: its realm (dungeon interiors among it)
+				var title := String(p.get("title", ""))
+				info["locations"].append({"title": title if title != "" else String(p.get("name", "")), "x": p.get("x", 0.0), "y": p.get("y", 0.0), "r": p.get("r", 0.0)})
+	if a.has("info"): # a server's /play/info, saved: its realm (dungeon interiors among it) and its named places
 		var pi = JSON.parse_string(FileAccess.get_file_as_string(String(a["info"])))
 		if pi is Dictionary and pi.get("realm") is Dictionary:
 			info["realm"] = pi["realm"]
+		if pi is Dictionary and pi.get("locations") is Array:
+			info["locations"] = pi["locations"]
 	var theme = load("res://themes/fantasy/theme.gd").new()
 	root.add_child(theme)
 	theme.setup(info, world)
 	theme.time_override = float(a.get("time", 0.3))
+	if a.has("season"): # autumn turns the low country's trees (regions.gd)
+		theme.set_season(String(a["season"]))
 	if a.has("blocks"):
 		var all := {}
 		for f in DirAccess.get_files_at(String(a["blocks"])):
@@ -86,5 +92,6 @@ func _run() -> void:
 		var out := "%s_%d.png" % [a["out"], n]
 		root.get_texture().get_image().save_png(out)
 		var town = theme.settlement_at(c) if theme.has_method("settlement_at") else {}
-		print("PREVIEW %s at %s: %s" % [out, c, town.get("describe", "") if town is Dictionary else ""])
+		var region := " (%s)" % theme.regions.region_name(c) if "regions" in theme else ""
+		print("PREVIEW %s at %s: %s%s" % [out, c, town.get("describe", "") if town is Dictionary else "", region])
 	quit()

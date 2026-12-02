@@ -35,6 +35,16 @@ first.
 
 ## Done
 
+- **2026-12-02 Hibernia's regions.** The new Hibernia pack (3,097 pieces in `godot/themes/fantasy/assets/hibernia/`)
+  dresses the country by Ireland's own regions (`themes/fantasy/regions.gd`): the Burren's limestone pavement, the
+  midland and western bogs with turf cuttings, the Killarney and Wicklow oakwoods with bluebells, the Erne lake
+  country with crannogs, heather and granite on the mountains, thrift and stacks on the coast, the Causeway's
+  columns, dry stone walls west and hedges east. Its own ground and grass colours by region, and four in five
+  trees and rocks the region's own. Named places carry their own history (Tara's Lia Fáil in its rings, Brú na
+  Bóinne's tombs, Clonmacnoise's towers and crosses) and villages what their Irish names say (a church and
+  graves for Cill, a ringfort for Ráth, turf for Móna). Seen in previews of the regenerated world; the frame
+  rate in a full town with every piece in is still to be measured in play.
+
 - 2026-11-30 — Signing in by name. The desktop client's first screen takes a passphrase (or a recovery code): a free
   name with one becomes a passphrase account, the same name and passphrase open it from any computer; a character
   already made on this computer is given the passphrase (its identity wrapped under it, `/account wrap`, kept by

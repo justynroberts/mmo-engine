@@ -31,6 +31,7 @@ const LifeScript := preload("res://themes/fantasy/life.gd")
 const TownsScript := preload("res://themes/fantasy/towns.gd")
 const LandScript := preload("res://themes/fantasy/land.gd")
 const InteriorsScript := preload("res://themes/fantasy/interiors.gd")
+const RegionsScript := preload("res://themes/fantasy/regions.gd")
 var _under := 0.0                # how far underground the look is: 1 inside a dungeon interior, easing
 var life: Node3D             # birds, deer, stock, chimney smoke, fireflies, and the weather on the ground (life.gd)
 var _life_ms := 0
@@ -42,6 +43,8 @@ var air: Node3D                 # themes/fantasy/air.gd: mist, haze and wisps be
 var _here := Vector2.ZERO        # where we are, for the air
 var towns = TownsScript.new()     # every settlement's look and trade (towns.gd)
 var land = LandScript.new()       # cold north, wet and wooded ground, fields, road junctions (land.gd)
+var regions = RegionsScript.new() # Hibernia's regions and named places, and their pieces (regions.gd)
+var _season := ""                 # the season the world is in (set_season): autumn turns the low country's trees
 var _windows := {}               # "x,y" (a house's middle, rounded) -> its lit windows, shown while someone is in
 var _lit := {}                   # what main.gd was last told is lit: "x,y" -> [who, an inn]
 var _pal_meshes := {}            # "path#palette" -> a piece with its materials tinted to that palette
@@ -54,6 +57,7 @@ func setup(p_info: Dictionary, p_world: RefCounted) -> void:
 	set_interiors(info)
 	towns.cold_at = land.cold_at
 	towns.survey(world)
+	regions.setup(world, info.get("locations", []) if info.get("locations") is Array else [])
 	# Every palette's tinted materials and washed textures now, while loading, not as the first village comes near;
 	# its copy of each piece over the next frames (_warm).
 	_prewash(["Roof_RoundTiles_6x8", "Wall_UnevenBrick_Window_Wide_Round", "Roof_Front_Brick6"])
@@ -185,6 +189,9 @@ uniform float land_on = 0.0;
 uniform sampler2D field_map : filter_nearest, repeat_disable; // land.gd field_map: r crop (times 40), g furrow angle
 uniform float field_on = 0.0;
 uniform float sea_level = -1000.0;
+uniform sampler2D region_a : filter_linear, repeat_disable; // regions.gd: r Burren, g bog, b mountain heath, a coast
+uniform sampler2D region_b : filter_linear, repeat_disable; // r oakwood, g lake country
+uniform float region_size = 0.0; // the world's size, 0 for no regions
 global uniform float world_wet;     // life.gd: how wet the ground is after rain
 global uniform float world_puddles; // standing water, which lasts longer
 global uniform float world_snow;    // snow lying
@@ -228,6 +235,38 @@ void fragment() {
 	tun = mix(tun, vec3(0.46, 0.36, 0.38), smoothstep(0.55, 0.72, fbm(q / 22.0 + 3.0)) * 0.55);
 	tun = mix(tun, vec3(0.52, 0.52, 0.50), smoothstep(0.62, 0.8, fbm(q / 9.0 + 11.0)) * 0.5);
 	c = mix(c, tun, cold);
+	// Hibernia's regions (regions.gd), each its own ground, blended over their borders.
+	if (region_size > 0.0) {
+		vec4 ra = texture(region_a, q / region_size);
+		vec4 rb = texture(region_b, q / region_size);
+		float keep = 1.0 - 0.45 * cold;
+		// The Burren: grey limestone pavement split into clints by dark grikes, grass and flowers only in the cracks.
+		vec3 lime = vec3(0.67, 0.66, 0.62) * (0.84 + 0.22 * fbm(q * 0.45));
+		vec2 gq = q + 5.0 * vec2(fbm(q * 0.04), fbm(q * 0.04 + 3.0));
+		float col = floor(gq.x / 4.7);
+		float grike = max(smoothstep(0.468, 0.492, abs(fract(gq.x / 4.7) - 0.5)), smoothstep(0.472, 0.495, abs(fract(gq.y / (5.0 + 3.0 * h(vec2(col, 1.7))) + h(vec2(col, 9.1))) - 0.5)));
+		lime *= 0.9 + 0.18 * h(vec2(col, floor(gq.y / 5.5)));
+		lime = mix(lime, vec3(0.26, 0.32, 0.19), grike * 0.8);
+		float turf = smoothstep(0.45, 0.65, fbm(q / 11.0 + 2.0));
+		c = mix(c, lime, ra.r * 0.85 * (1.0 - 0.8 * turf) * keep);
+		// Bog: dark peat under rust and olive moor grass, bog cotton white over the wettest of it.
+		vec3 moor = mix(vec3(0.55, 0.42, 0.24), vec3(0.42, 0.42, 0.24), smoothstep(0.35, 0.65, fbm(q / 7.0 + 4.0)));
+		moor = mix(moor, vec3(0.30, 0.23, 0.16), smoothstep(0.6, 0.78, fbm(q / 11.0 + 8.0)) * 0.8);
+		c = mix(c, moor, ra.g * 0.85 * keep);
+		// The mountains: heather, purple-brown, with bracken and the yellow of gorse in flower.
+		vec3 heath = mix(vec3(0.40, 0.29, 0.33), vec3(0.50, 0.44, 0.30), smoothstep(0.35, 0.65, fbm(q / 8.0 + 6.0)));
+		heath = mix(heath, vec3(0.56, 0.43, 0.22), smoothstep(0.6, 0.75, fbm(q / 13.0 + 2.0)) * 0.7);
+		c = mix(c, heath, ra.b * 0.8 * keep);
+		// The coast: short, bright, salt-bitten turf, pink with thrift.
+		vec3 turf2 = mix(vec3(0.42, 0.60, 0.26), vec3(0.50, 0.62, 0.30), fbm(q / 6.0));
+		c = mix(c, turf2, ra.a * 0.55 * keep);
+		// The oakwoods: deep green, with a haze of bluebells in drifts.
+		vec3 oak = mix(vec3(0.25, 0.40, 0.15), vec3(0.32, 0.45, 0.19), fbm(q / 10.0));
+		oak = mix(oak, vec3(0.40, 0.40, 0.66), smoothstep(0.62, 0.78, fbm(q / 16.0 + 11.0)) * 0.55);
+		c = mix(c, oak, rb.r * 0.6 * keep);
+		// Lake country: lush, blue-green, rushy.
+		c = mix(c, mix(vec3(0.28, 0.50, 0.25), vec3(0.36, 0.52, 0.30), fbm(q / 12.0)), rb.g * 0.5 * keep);
+	}
 	// Autumn: the meadow goes over to straw and rust in drifts.
 	c = mix(c, mix(vec3(0.62, 0.52, 0.24), vec3(0.55, 0.36, 0.18), smoothstep(0.4, 0.7, fbm(q / 24.0 + 9.0))), world_autumn * (1.0 - cold) * 0.55);
 	c *= 0.94 + 0.12 * fbm(q * 0.6);
@@ -342,6 +381,12 @@ void fragment() {
 	var m := ShaderMaterial.new()
 	m.shader = sh
 	m.set_shader_parameter("sea_level", float(world.sea_level) if world.has_sea else -1000.0)
+	if regions.maps.size() == 2:
+		m.set_shader_parameter("region_a", regions.maps[0])
+		m.set_shader_parameter("region_b", regions.maps[1])
+		m.set_shader_parameter("region_size", float(world.size))
+		if grass:
+			grass.set_regions(regions.maps[0], regions.maps[1], float(world.size))
 	terrain_mat = m
 
 	# A flat sheet well below the hills fills the distance past the streamed terrain, inside the fog.
@@ -488,6 +533,7 @@ func set_lit(lit: Dictionary) -> void:
 
 ## The time of year (main.gd, from the schedule): autumn turns the meadows gold, winter leaves snow lying.
 func set_season(s: String) -> void:
+	_season = s
 	if life:
 		life.season_snow = 0.55 if s == "winter" else 0.0
 		life.season_autumn = 1.0 if s == "autumn" else 0.0
@@ -768,6 +814,7 @@ func build_cell(cx: int, cy: int) -> Node3D:
 				var b: Array = o["b"]
 				node.add_child(_rim_rocks(b, float(o.get("y", 0.0)), 5.0, float(o.get("y", 0.0)) - 0.45))
 				node.add_child(_dock(b, float(o.get("y", 0.0)) - 0.45, int(o.get("v", 0))))
+				_crannog(b, float(o.get("y", 0.0)) - 0.45, int(o.get("v", 0)), batch)
 			"tree", "tree_bare", "bush", "rock", "boulder", "spire":
 				_prop(o, batch)
 			"square":
@@ -799,7 +846,8 @@ func build_cell(cx: int, cy: int) -> Node3D:
 		var m := _mesh_pal(path, int(String(key).get_slice("#", 1)) if String(key).contains("#") else 0)
 		pt = lap("cell load" if fresh else "cell palette", pt)
 		var f := path.get_file()
-		var leafy := (path.begins_with(FOREST) and (f.begins_with("Tree_") or f.begins_with("Bush_"))) or (path.begins_with(NATURE) and not f.begins_with("DeadTree"))
+		var leafy := (path.begins_with(FOREST) and (f.begins_with("Tree_") or f.begins_with("Bush_"))) or (path.begins_with(NATURE) and not f.begins_with("DeadTree")) \
+			or (path.begins_with(RegionsScript.ROOT) and (f.begins_with("Tree_") or f.begins_with("Bush_") or f.begins_with("Hedge")) and not f.contains("Dead") and not f.contains("Snow"))
 		var tint := _tint(path) * (chill if leafy else Color.WHITE)
 		if m:
 			node.add_child(_multi(m, batch[key], tint))
@@ -949,12 +997,22 @@ func _land_dress(cx: int, cy: int, node: Node3D, batch: Dictionary, lights: Arra
 			lights.append([lamp[1], "lantern"])
 		var sign_at := p + Vector2(cos(mid + 0.5), sin(mid + 0.5)) * 6.5
 		if free.call(sign_at):
-			node.add_child(_signpost(Vector3(sign_at.x, height(sign_at.x, sign_at.y), sign_at.y), dirs))
+			var sp: String = regions.piece("roads/Signpost", hash(Vector2i(roundi(p.x), roundi(p.y))))
+			if sp != "" and not dirs.is_empty():
+				var d0: Vector2 = dirs[0]
+				put.call(sp, Transform3D(Basis(Vector3.UP, -atan2(d0.y, d0.x)), Vector3(sign_at.x, height(sign_at.x, sign_at.y) - 0.1, sign_at.y)))
+			else:
+				node.add_child(_signpost(Vector3(sign_at.x, height(sign_at.x, sign_at.y), sign_at.y), dirs))
 	# Waymarks along the highways, out in the country: a squat cut stone, its face to the road.
 	for m in land.milestones(cx, cy):
 		var mp: Vector2 = m[0]
 		if cell.has_point(mp) and free.call(mp) and towns.at(mp).get("farmstead", false):
-			node.add_child(_milestone(Vector3(mp.x, height(mp.x, mp.y), mp.y), m[1]))
+			var mpath: String = regions.piece("roads/Milestone_" + _stone_of(mp), hash(Vector2i(roundi(mp.x), roundi(mp.y))))
+			if mpath != "":
+				var md: Vector2 = m[1]
+				put.call(mpath, Transform3D(Basis(Vector3.UP, -atan2(md.y, md.x)).scaled(Vector3.ONE * 2.2), Vector3(mp.x, height(mp.x, mp.y) - 0.1, mp.y)))
+			else:
+				node.add_child(_milestone(Vector3(mp.x, height(mp.x, mp.y), mp.y), m[1]))
 	# Verge stones and the odd bush along country roads, out of the settlements.
 	for sg in world.road_segments(cx, cy):
 		var a := Vector2(sg[0], sg[1])
@@ -983,6 +1041,164 @@ func _land_dress(cx: int, cy: int, node: Node3D, batch: Dictionary, lights: Arra
 	_shore(cell, cold, put)
 	_fences(cx, cy, put)
 	_rubble(cell, free, put)
+	_region_dress(cx, cy, cell, cold, boxes, put)
+	_site_dress(cell, put)
+
+## The stone a region builds its waymarks, quays and bridges of: limestone in the Burren and the midlands, granite
+## in the mountains and the north, moss-grown in the woods and lake country, grey elsewhere.
+func _stone_of(p: Vector2) -> String:
+	match regions.region_at(p):
+		RegionsScript.BURREN, RegionsScript.BOG: return "Lime"
+		RegionsScript.UPLANDS: return "Granite"
+		RegionsScript.OAKWOOD, RegionsScript.LAKELAND: return "Mossy"
+		RegionsScript.COAST: return "Granite" if p.y < world.size * 0.4 else "Grey"
+	return "Lime" if p.x > world.size * 0.45 and p.y > world.size * 0.4 else "Grey"
+
+## The ground's cover out in the country, its region's own (regions.gd COVER: bluebells under the oaks, bog cotton
+## and turf on the bog, gentians in the Burren's cracks, heather and gorse on the mountains, thrift on the coast),
+## and now and then a scene of the region's life or past (SCENES: a family's turf cutting, a dolmen, a fairy ring,
+## a hay rick, a beacon on a headland). Thinned in towns; never on roads, water, fields or buildings.
+func _region_dress(cx: int, cy: int, cell: Rect2, cold: float, boxes: Array, put: Callable) -> void:
+	if regions.pieces.is_empty():
+		return
+	var segs: Array = world.road_segments(cx, cy)
+	var lakes: Array = world.water_near(cell.get_center().x, cell.get_center().y).lakes
+	var fields: Array = land.fields_in(cell)
+	var tw: Dictionary = towns.at(cell.get_center())
+	var town_c: Vector2 = tw.get("c", Vector2.INF)
+	var town_r: float = float(tw.get("r", 0.0)) + 25.0
+	var in_town := func(q: Vector2) -> bool: return not tw.get("farmstead", false) and q.distance_to(town_c) < town_r
+	var ok := func(q: Vector2, pad: float) -> bool:
+		for r in boxes:
+			if (r as Rect2).grow(pad).has_point(q):
+				return false
+		for sg in segs:
+			if Geometry2D.get_closest_point_to_segment(q, Vector2(sg[0], sg[1]), Vector2(sg[2], sg[3])).distance_to(q) < float(sg[4]) + pad:
+				return false
+		for l in lakes:
+			var lb: Array = l["b"]
+			if Rect2(float(lb[0]), float(lb[1]), float(lb[2]) - float(lb[0]), float(lb[3]) - float(lb[1])).grow(pad).has_point(q):
+				return false
+		for f in fields:
+			if (f[0] as Rect2).has_point(q):
+				return false
+		if world.has_sea and height(q.x, q.y) < world.sea_level + 1.4:
+			return false
+		return not world.wet(q.x, q.y)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(Vector2i(cx, cy)) + 9001
+	var vroll := rng.randi() % 1000
+	var autumn := _season == "autumn"
+	var lists := {}
+	var step := 4.0
+	var gy := cell.position.y + step * 0.5
+	while gy < cell.end.y:
+		var gx := cell.position.x + step * 0.5
+		while gx < cell.end.x:
+			var q := Vector2(gx + rng.randf_range(-1.8, 1.8), gy + rng.randf_range(-1.8, 1.8))
+			var u := rng.randf()
+			var u2 := rng.randf()
+			var u3 := rng.randf()
+			gx += step
+			var reg: int = regions.region_at(q)
+			if not lists.has(reg):
+				var l: Array = RegionsScript.COVER[reg]
+				if autumn and reg in [RegionsScript.MEADOW, RegionsScript.OAKWOOD, RegionsScript.LAKELAND]:
+					l = l + RegionsScript.AUTUMN_COVER
+				lists[reg] = l
+			var dens := (0.2 if in_town.call(q) else 1.0)
+			var acc := 0.0
+			var key := ""
+			var lo := 1.0
+			var hi := 1.0
+			for e in lists[reg]:
+				var ch: float = float(e[1]) * dens
+				if String(e[0]).contains("Flower"):
+					ch *= 1.0 - 0.75 * cold
+				if e[4]:
+					ch *= 2.2 * smoothstep(0.45, 0.72, RegionsScript.noise(q.x / 22.0 + float(String(e[0]).length()), q.y / 22.0))
+				acc += ch
+				if u < acc:
+					key = String(e[0])
+					lo = float(e[2])
+					hi = float(e[3])
+					break
+			if key == "" or not ok.call(q, 0.4):
+				continue
+			var path: String = regions.piece(key, vroll + (0 if u3 < 0.5 else 1))
+			if path == "":
+				continue
+			var sc := lerpf(lo, hi, u2)
+			put.call(path, Transform3D(Basis(Vector3.UP, u3 * TAU).scaled(Vector3.ONE * sc), Vector3(q.x, height(q.x, q.y) - 0.05, q.y)))
+		gy += step
+	# A scene or two, from the region at the cell's middle.
+	var reg0: int = regions.region_at(cell.get_center())
+	var placed := 0
+	for sc_def in RegionsScript.SCENES.get(reg0, []):
+		if placed >= 2 or rng.randf() >= float(sc_def[0]):
+			continue
+		var at := cell.position + Vector2(rng.randf_range(18.0, cell.size.x - 18.0), rng.randf_range(18.0, cell.size.y - 18.0))
+		var yaw := rng.randf() * TAU
+		if in_town.call(at) or not ok.call(at, 3.0) or absf(height(at.x - 5.0, at.y) - height(at.x + 5.0, at.y)) > 3.0:
+			continue
+		placed += 1
+		var items: Array = sc_def[1]
+		if String(items[0][0]) == "ringfort":
+			var out := []
+			regions.ringfort(out, at, rng, func(p2: Vector2, _r: float, _w: bool) -> bool: return cell.has_point(p2) and ok.call(p2, 0.3))
+			for it in out:
+				var p2: Vector2 = it[1]
+				put.call(String(it[0]), Transform3D(Basis(Vector3.UP, float(it[2])).scaled(Vector3.ONE * float(it[3])), Vector3(p2.x, height(p2.x, p2.y) - 0.15, p2.y)))
+			continue
+		var rot := Transform2D(yaw, Vector2.ZERO)
+		for it in items:
+			var p2: Vector2 = at + rot * Vector2(float(it[1]), float(it[2]))
+			if not cell.has_point(p2) or not ok.call(p2, 0.2):
+				continue
+			var path: String = regions.piece(String(it[0]), rng.randi())
+			if path == "" or float(it[4]) <= 0.0:
+				continue
+			put.call(path, Transform3D(Basis(Vector3.UP, -yaw + float(it[3]) * TAU).scaled(Vector3.ONE * float(it[4])), Vector3(p2.x, height(p2.x, p2.y) - 0.1, p2.y)))
+
+## What the named places near this cell have of their own (regions.gd sites: Clonmacnoise's round towers and
+## crosses, Tara's Lia Fáil, a church and graves by a village called Cill), the pieces that stand in this cell.
+func _site_dress(cell: Rect2, put: Callable) -> void:
+	for i in regions.sites_near(cell):
+		for it in regions.layout(i, _site_free):
+			var q: Vector2 = it[1]
+			if not cell.has_point(q):
+				continue
+			var path := String(it[0])
+			var sc := float(it[3])
+			var reach := clampf(float(regions.tall.get(path, 1.0)) * 0.25 * sc, 0.5, 4.0)
+			var low := height(q.x, q.y)
+			for d in [Vector2(reach, 0), Vector2(-reach, 0), Vector2(0, reach), Vector2(0, -reach)]:
+				low = minf(low, height(q.x + d.x, q.y + d.y))
+			put.call(path, Transform3D(Basis(Vector3.UP, float(it[2])).scaled(Vector3.ONE * sc), Vector3(q.x, low - 0.1, q.y)))
+
+## Whether a named place's piece may stand at `p`: off buildings, squares, roads and (unless it belongs on the
+## water) rivers, lakes and the sea.
+func _site_free(p: Vector2, rad: float, wet_ok: bool) -> bool:
+	var cx := floori(p.x / world.CELL)
+	var cy := floori(p.y / world.CELL)
+	for gx in range(cx - 1, cx + 2):
+		for gy in range(cy - 1, cy + 2):
+			for o in world.in_cell(gx, gy):
+				if not o.has("b"):
+					continue
+				var t := String(o.get("t", ""))
+				if t in ["city", "sea", "field"] or (wet_ok and t == "lake"):
+					continue
+				var b: Array = o["b"]
+				if Rect2(float(b[0]), float(b[1]), float(b[2]) - float(b[0]), float(b[3]) - float(b[1])).grow(rad).has_point(p):
+					return false
+	if wet_ok:
+		return true
+	if _on_road(Vector3(p.x, 0.0, p.y), rad * 0.6 + 0.4):
+		return false
+	if world.has_sea and height(p.x, p.y) < world.sea_level + 0.8:
+		return false
+	return not world.wet(p.x, p.y)
 
 ## Now and then, out in the country, the tumbled stones of something long fallen, with a stump of wall or a column
 ## left: none of it is known to the server, so you walk through it like the shore's boulders.
@@ -1274,6 +1490,18 @@ func _shore(cell: Rect2, cold: float, put: Callable) -> void:
 	rng.seed = hash(Vector2i(roundi(cell.position.x), roundi(cell.position.y))) + 77
 	var sl: float = world.sea_level
 	var turn := func() -> Basis: return Basis(Vector3.UP, rng.randf() * TAU)
+	# Hibernia's own coast pieces (regions.gd), and in a fishing town its harbour: currachs and rowing boats drawn up,
+	# creels, the catch, drying racks, moorings, and sailing boats standing off.
+	var hib: bool = not regions.pieces.is_empty()
+	var tw: Dictionary = towns.at(cell.get_center())
+	var harbour: bool = hib and not tw.get("farmstead", false) and String(tw.get("trade", "")) == "fishing"
+	var causeway: bool = hib and regions.causeway(cell.get_center())
+	var hib_put := func(key: String, xf: Transform3D) -> bool:
+		var path: String = regions.piece(key, rng.randi())
+		if path == "":
+			return false
+		put.call(path, xf)
+		return true
 	var step := 5.0
 	var y := cell.position.y + step * 0.5
 	while y < cell.end.y:
@@ -1286,13 +1514,31 @@ func _shore(cell: Rect2, cold: float, put: Callable) -> void:
 				x += step
 				continue
 			var at := Vector3(q.x, hq, q.y)
+			if harbour and hq > sl - 0.3 and hq < sl + 1.6 and roll < 0.07:
+				var key: String = ["harbour/Boat_Currach", "harbour/Boat_Row", "harbour/Creels", "harbour/Catch", "harbour/Rack", "harbour/Mooring", "harbour/Anchor", "harbour/Stores", "harbour/Boat_Beached"][rng.randi() % 9]
+				hib_put.call(key, Transform3D(turn.call(), at - Vector3(0, 0.05, 0)))
+				x += step
+				continue
+			if harbour and hq > sl - 3.0 and hq < sl - 1.2 and roll < 0.012:
+				hib_put.call("harbour/Boat_Sail", Transform3D(turn.call(), Vector3(q.x, sl - 0.25, q.y)))
+				x += step
+				continue
 			if coast_sand(q) > 0.5:
 				if hq > sl + 1.3 and hq < sl + 2.4:
-					if roll < 0.35 * (1.0 - 0.5 * cold):
+					if hib and roll < 0.2 * (1.0 - 0.5 * cold) and rng.randf() < 0.5:
+						var sc := rng.randf_range(0.9, 1.4)
+						hib_put.call(["coast/Grass_Marram", "coast/Tussock_Marram", "coast/Dune"][rng.randi() % 3], Transform3D(turn.call().scaled(Vector3.ONE * sc), at - Vector3(0, 0.08, 0)))
+					elif roll < 0.35 * (1.0 - 0.5 * cold):
 						var sc := rng.randf_range(1.6, 2.6)
 						put.call(COAST + DUNE_GRASS[rng.randi() % DUNE_GRASS.size()], Transform3D(turn.call().scaled(Vector3(sc, sc * rng.randf_range(0.9, 1.4), sc)), at - Vector3(0, 0.05, 0)))
 				elif hq > sl - 0.2 and hq < sl + 1.3:
-					if roll < 0.03 * (1.0 - 0.6 * cold):
+					if hib and roll < 0.03 * (1.0 - 0.6 * cold):
+						hib_put.call(["coast/Driftwood", "coast/Wrack", "coast/Shells"][rng.randi() % 3], Transform3D(turn.call(), at - Vector3(0, 0.05, 0)))
+					elif hib and roll < 0.037 and hq > sl + 0.3:
+						hib_put.call(["coast/Currach", "coast/Boat_Beached"][rng.randi() % 2], Transform3D(turn.call(), at - Vector3(0, 0.05, 0)))
+					elif hib and roll < 0.0375 and hq < sl + 0.1:
+						hib_put.call("coast/Wreck", Transform3D(turn.call(), at - Vector3(0, 0.6, 0)))
+					elif roll < 0.03 * (1.0 - 0.6 * cold):
 						put.call(RES + ["Wood_Log_A", "Wood_Log_B"][rng.randi() % 2] + ".gltf",
 							Transform3D(turn.call() * Basis(Vector3.FORWARD, rng.randf_range(-0.1, 0.1)).scaled(Vector3.ONE * rng.randf_range(1.0, 1.5)), at - Vector3(0, 0.05, 0)))
 					elif roll < 0.037 and hq > sl + 0.3:
@@ -1306,15 +1552,26 @@ func _shore(cell: Rect2, cold: float, put: Callable) -> void:
 						put.call(COAST + PEBBLES[rng.randi() % PEBBLES.size()], Transform3D(turn.call().scaled(Vector3.ONE * rng.randf_range(1.2, 2.2)), at + Vector3(0, 0.01, 0)))
 			else:
 				if hq > sl - 3.0 and hq < sl - 0.5:
-					if roll < 0.035:
+					if hib and roll < 0.035 and (causeway or rng.randf() < 0.6):
+						var sc := rng.randf_range(1.6, 2.8) if causeway else rng.randf_range(0.9, 1.5)
+						hib_put.call("coast/Rock_Columns" if causeway else ["coast/Rock_Stack", "coast/Rock_Skerry", "coast/Rock_Arch", "coast/Rock_Stack"][rng.randi() % 4],
+							Transform3D(turn.call().scaled(Vector3.ONE * sc), at - Vector3(0, 0.4, 0)))
+					elif roll < 0.035:
 						var sc := rng.randf_range(3.5, 7.5)
 						put.call(COAST + SEA_STACKS[rng.randi() % SEA_STACKS.size()], Transform3D(turn.call().scaled(Vector3(sc, sc * rng.randf_range(0.9, 1.5), sc)), at - Vector3(0, 0.4, 0)))
 				elif hq > sl - 0.9 and hq < sl + 0.3:
-					if roll < 0.14:
+					if hib and roll < 0.14 and (causeway or rng.randf() < 0.5):
+						var sc := rng.randf_range(1.0, 1.8)
+						hib_put.call("coast/Rock_Columns" if causeway else ["coast/Rock_Tidal", "coast/Rock_Boulder", "coast/Pool_Rock", "coast/Rock_Shingle"][rng.randi() % 4],
+							Transform3D(turn.call().scaled(Vector3.ONE * sc), at - Vector3(0, 0.25, 0)))
+					elif roll < 0.14:
 						var sc := rng.randf_range(0.45, 1.1)
 						put.call(COAST + SHORE_BOULDERS[rng.randi() % SHORE_BOULDERS.size()], Transform3D(turn.call().scaled(Vector3(sc, sc * rng.randf_range(0.7, 1.1), sc)), at - Vector3(0, 0.5, 0)))
 				elif hq > sl + 0.3 and hq < sl + 1.0:
-					if roll < 0.12 + 0.1 * cold:
+					if hib and roll < 0.12 + 0.1 * cold and rng.randf() < 0.5:
+						hib_put.call(["coast/Rock_Slab", "coast/Rock_Ledge", "coast/Shore_Shingle", "coast/Rock_Columns" if causeway else "coast/Rock_Boulder"][rng.randi() % 4],
+							Transform3D(turn.call().scaled(Vector3.ONE * rng.randf_range(0.8, 1.3)), at - Vector3(0, 0.15, 0)))
+					elif roll < 0.12 + 0.1 * cold:
 						var sc := rng.randf_range(0.4, 1.0)
 						put.call(FOREST + SMALL_ROCKS[rng.randi() % SMALL_ROCKS.size()] + ".gltf", Transform3D(turn.call().scaled(Vector3(sc, sc * 0.7, sc)), at - Vector3(0, 0.1, 0)))
 					elif roll < 0.3:
@@ -1324,17 +1581,44 @@ func _shore(cell: Rect2, cold: float, put: Callable) -> void:
 
 ## A wooden fence along a field's far side and its two ends (the side by the house is left open), skipping any length
 ## a road or water crosses.
+## Out west (regions.gd stone_country) a field is walled with dry stone of its region; in the east it is hedged, a
+## laid hedge or a hedge on a bank; in the woods and lake country fenced with oak rails or wattle.
+func _field_bound(r: Rect2) -> Array:
+	var fc := r.get_center()
+	var hs := absi(hash(Vector2i(roundi(fc.x), roundi(fc.y))))
+	if regions.pieces.is_empty():
+		return [VILLAGE + "Prop_WoodenFence_Single.gltf", VS, ""]
+	var reg: int = regions.region_at(fc)
+	var key := ""
+	var worn := ""
+	if regions.stone_country(fc):
+		var folder: String = RegionsScript.NAMES[reg]
+		if not regions.has(folder + "/Wall_Straight"):
+			folder = "meadow"
+		key = folder + "/Wall_Straight"
+		worn = folder + "/Wall_Tumbled"
+	elif reg in [RegionsScript.OAKWOOD, RegionsScript.LAKELAND]:
+		key = ["meadow/Fence_Wattle", "meadow/Fence_Oak_Straight", "meadow/Fence_Grey_Straight"][hs % 3]
+		worn = key.replace("Straight", "Broken") if key.contains("Straight") else ""
+	else:
+		key = ["meadow/Hedge_Laid_Straight", "meadow/Bank_Hedge", "meadow/Hedge_Wild_Straight", "meadow/Bank_Plain"][hs % 4]
+	var path: String = regions.piece(key, hs / 5)
+	return [path, 1.0, regions.piece(worn, hs / 7) if worn != "" else ""]
+
 func _fences(cx: int, cy: int, put: Callable) -> void:
-	var piece := VILLAGE + "Prop_WoodenFence_Single.gltf"
-	var m := _mesh(piece)
-	if m == null:
-		return
-	var span := maxf(m.get_aabb().size.x, 0.5) * VS
 	for f in land.fields_of_cell(cx, cy):
 		var r: Rect2 = f[0]
 		var side: int = f[2]
 		if side < 0:
 			continue # a world file's field: hedgerows bound it, not fences
+		var bound := _field_bound(r)
+		var piece: String = bound[0]
+		var m := _mesh(piece)
+		if m == null:
+			continue
+		var scale: float = bound[1]
+		var span := maxf(m.get_aabb().size.x, 0.5) * scale * 0.97
+		var worn: String = bound[2]
 		var c := [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]
 		var edges := {0: [c[0], c[1]], 1: [c[1], c[2]], 2: [c[2], c[3]], 3: [c[3], c[0]]} # N, E, S, W
 		var open: int = [2, 0, 1, 3][side] # the edge facing the house: a north field opens south, and so on
@@ -1349,7 +1633,8 @@ func _fences(cx: int, cy: int, put: Callable) -> void:
 				var q := a + dir * (span * (k + 0.5))
 				if land.near_road(Rect2(q, Vector2.ZERO).grow(0.8)) or land.wet_at_rect(Rect2(q, Vector2.ZERO).grow(0.8)):
 					continue
-				put.call(piece, Transform3D(Basis(Vector3.UP, -atan2(dir.y, dir.x)).scaled(Vector3.ONE * VS), Vector3(q.x, height(q.x, q.y) - 0.05, q.y)))
+				var use := worn if worn != "" and (k * 7 + e * 3 + roundi(r.position.x)) % 9 == 4 else piece
+				put.call(use, Transform3D(Basis(Vector3.UP, -atan2(dir.y, dir.x)).scaled(Vector3.ONE * scale), Vector3(q.x, height(q.x, q.y) - 0.05, q.y)))
 
 var _plain_mats := {}
 func _plain_mat(c: Color) -> StandardMaterial3D:
@@ -1371,6 +1656,8 @@ func _prop(o: Dictionary, batch: Dictionary) -> void:
 	var path := ""
 	var cold: float = land.cold_at(y)
 	var fit := 1.0
+	if _region_prop(t, v, x, y, s, turn, batch):
+		return
 	match t:
 		"tree":
 			# Pines take over from the broadleaves going north. Now and then a tree of the nature kit instead (they are
@@ -1447,6 +1734,66 @@ func _prop(o: Dictionary, batch: Dictionary) -> void:
 			_dress(dress, "t:axe", 1.3, Vector3(at.x + 1.2, height(at.x + 1.2, at.y), at.y), a)
 		for pth in dress:
 			_batch(batch, pth, dress[pth], 0.0)
+
+## Four in five of the world file's trees, bushes and rocks are their region's own (regions.gd): oak, holly and yew
+## in the oakwoods, hazel and thorn on the Burren, birch and pine on the bog, willow and alder by the lakes, pine,
+## fir and rowan on the mountains (under snow up high), ash and hawthorn in the pasture, wind-bent thorn on the coast.
+## The fifth stays the kit's, so the land keeps the look it had. True when it placed one.
+func _region_prop(t: String, v: int, x: float, y: float, s: float, turn: Basis, batch: Dictionary) -> bool:
+	if regions.pieces.is_empty() or v % 5 == 0:
+		return false
+	var reg: int = regions.region_at(Vector2(x, y))
+	var u := float((v / 3) % 1000) / 1000.0
+	var high := height(x, y) > _snow_line(y) - 6.0
+	var key := ""
+	var sc := s
+	var sink := 0.12
+	match t:
+		"tree":
+			var list: Array = RegionsScript.TREES[reg]
+			if _season == "autumn" and reg in [RegionsScript.MEADOW, RegionsScript.OAKWOOD, RegionsScript.LAKELAND]:
+				list = RegionsScript.AUTUMN_TREES
+			key = RegionsScript.weighted(list, u)
+			if high and key in ["uplands/Tree_Fir", "uplands/Tree_Pine"]:
+				key = "uplands/Tree_Fir_Snow"
+			sc = s * 0.85
+		"tree_bare":
+			key = RegionsScript.weighted(RegionsScript.BARE[reg], u)
+			sc = s * 0.85
+		"bush":
+			key = RegionsScript.weighted(RegionsScript.BUSHES[reg], u)
+		"rock":
+			key = RegionsScript.weighted(RegionsScript.ROCKS[reg], u)
+			sc = s * 0.8
+		"boulder":
+			key = RegionsScript.weighted(RegionsScript.BOULDERS[reg], u)
+			if reg == RegionsScript.COAST and regions.causeway(Vector2(x, y)):
+				key = "coast/Rock_Columns"
+			sc = s * 1.3
+			sink = 0.3 * s
+		"spire":
+			key = RegionsScript.weighted(RegionsScript.SPIRES[reg], u)
+			if reg == RegionsScript.COAST and regions.causeway(Vector2(x, y)):
+				key = "coast/Rock_Columns"
+			sc = s * 0.9
+			sink = 0.4 * s
+		_:
+			return false
+	if high and regions.has(key + "_Snow"):
+		key += "_Snow"
+	var path: String = regions.piece(key, v / 7)
+	if path == "":
+		return false
+	if t in ["tree", "tree_bare"]:
+		sc *= clampf(6.5 / maxf(float(regions.tall.get(path, 6.5)), 0.5), 0.55, 1.15)
+	if not batch.has(path):
+		batch[path] = []
+	batch[path].append(Transform3D(turn.scaled(Vector3.ONE * sc), Vector3(x, height(x, y) - sink, y)))
+	return true
+
+## Where snow lies on the ground at this latitude (as the ground shader draws it).
+func _snow_line(y: float) -> float:
+	return lerpf(30.0, 18.0, land.cold_at(y)) * maxf(1.0, world.height_top / 40.0)
 
 ## You are the class you asked for (knight, barbarian, mage or rogue); everyone else is one of the mobs,
 ## chosen from the entity id so every client shows the same one.
@@ -2054,6 +2401,12 @@ func _prefetch() -> void:
 			if (name.ends_with(".gltf") or name.ends_with(".glb")) and not _fetching.has(dir + name):
 				_fetching[dir + name] = false # queued; true once asked of the loader (_pump_fetch)
 				_fetch_queue.append(dir + name)
+	# Hibernia's pieces (regions.gd), from its manifest: every one, after the kits.
+	for key in regions.pieces:
+		for path in regions.pieces[key]:
+			if not _fetching.has(path):
+				_fetching[path] = false
+				_fetch_queue.append(path)
 	_pump_fetch()
 
 var _fetching := {}
@@ -2528,6 +2881,17 @@ func _square_dress(o: Dictionary, batch: Dictionary) -> void:
 		var g: Array = piles[(k + rng.randi() % piles.size()) % piles.size()]
 		var p: Vector2 = c + (corners[k] as Vector2) * Vector2(w / 2.0 - 2.5, d / 2.0 - 2.5)
 		_dress_off_road(dress, String(g[0]), float(g[1]), on_ground.call(p), rng.randf() * TAU)
+	# The village's own heart, beside its square: a holy well, a high cross, a standing or an ogham stone, a beacon,
+	# a fairy thorn, an old yew or a chieftain's banner, by the square (so neighbours differ).
+	if not regions.pieces.is_empty():
+		var hearts := ["settlement/Well_Holy", "sacred/Cross_High", "sacred/Stone_Standing", "sacred/Stone_Ogham", "settlement/Beacon", "meadow/Tree_Hawthorn", "sacred/Tree_Yew", "settlement/Banner"]
+		var hp: String = regions.piece(hearts[rng.randi() % hearts.size()], rng.randi())
+		var sides := [Vector2(0, d / 2.0 - 3.0), Vector2(w / 2.0 - 3.0, 0), Vector2(0, -d / 2.0 + 3.0), Vector2(-w / 2.0 + 3.0, 0)]
+		var hq: Vector2 = c + (sides[rng.randi() % 4] as Vector2)
+		if hp != "" and not _on_road(on_ground.call(hq), 1.5):
+			if not dress.has(hp):
+				dress[hp] = []
+			dress[hp].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU), on_ground.call(hq) - Vector3(0, 0.1, 0)))
 	for pth in dress:
 		_batch(batch, pth, dress[pth], 0.0)
 
@@ -2846,6 +3210,26 @@ func _dock(b: Array, water: float, v: int) -> Node3D:
 	for pth in cargo:
 		node.add_child(_multi(_mesh(pth), cargo[pth]))
 	return node
+
+## A crannog, an island dwelling built out in a lake: in most big lakes of the lake country, one in four elsewhere.
+func _crannog(b: Array, water: float, v: int, batch: Dictionary) -> void:
+	var w := float(b[2]) - float(b[0])
+	var d := float(b[3]) - float(b[1])
+	if minf(w, d) < 50.0 or regions.pieces.is_empty():
+		return
+	var c := Vector2((float(b[0]) + float(b[2])) / 2.0, (float(b[1]) + float(b[3])) / 2.0)
+	var lakeland: bool = regions.region_at(c) == RegionsScript.LAKELAND
+	if absi(v) % (2 if lakeland else 4) != 0:
+		return
+	var off := Vector2(w * 0.22 * (1.0 if absi(v) % 3 == 0 else -1.0), d * 0.18 * (1.0 if absi(v) % 5 < 2 else -1.0))
+	var path: String = regions.piece("lakeland/Crannog", absi(v))
+	if path == "":
+		return
+	_batch(batch, path, [Transform3D(Basis(Vector3.UP, float(absi(v) % 628) / 100.0), Vector3(c.x + off.x, water - 0.6, c.y + off.y))], 0.0)
+	var boat: String = regions.piece("lakeland/Boat_Row", absi(v) / 3)
+	if boat != "":
+		var bp := c + off + Vector2(7.0, 2.0)
+		_batch(batch, boat, [Transform3D(Basis(Vector3.UP, 0.7), Vector3(bp.x, water - 0.05, bp.y))], 0.0)
 
 ## Rocks along a box's edge, every `gap` units or so, from the box's corner so every client agrees.
 func _rim_rocks(b: Array, ground: float, gap: float, lake_level := INF) -> Node3D:
