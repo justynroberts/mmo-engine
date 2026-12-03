@@ -35,6 +35,13 @@ first.
 
 ## Done
 
+- **2026-12-03 One look, and Irish villages.** The older kits' cartoon trees (a cube among them) stood beside the
+  pack's; now every tree, bush and rock in Hibernia is the pack's, with ferns, fungi and flowers at the trees'
+  feet and sallow on the river banks. Three houses in five were three-storey towers with spires (any near-square
+  footprint); villages and farmsteads are now whitewashed cottages of one storey under thatch or slate, each its
+  own, with a single stone tower house, while the market towns keep their storeys; ringfort villages (Lios na
+  Móna, Ráth na Coille) and some of the west live in round thatched houses with stepping stones to the door.
+
 - **2026-12-02 Hibernia's regions.** The new Hibernia pack (3,097 pieces in `godot/themes/fantasy/assets/hibernia/`)
   dresses the country by Ireland's own regions (`themes/fantasy/regions.gd`): the Burren's limestone pavement, the
   midland and western bogs with turf cuttings, the Killarney and Wicklow oakwoods with bluebells, the Erne lake

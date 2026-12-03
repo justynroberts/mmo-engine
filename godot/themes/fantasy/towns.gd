@@ -17,7 +17,7 @@ const COUNTRY := 320.0 # farmsteads share a look across a stretch of country thi
 const PALETTES := [
 	{"name": "terracotta"},
 	{"name": "slate", "MI_RoundTiles": [Color(0.66, 0.74, 0.88), 0.0], "MI_Plaster": Color(0.97, 0.97, 0.95), "MI_WoodTrim": Color(0.62, 0.57, 0.54)},
-	{"name": "straw", "MI_RoundTiles": [Color(1.15, 0.95, 0.55), 0.25], "MI_Plaster": Color(1.0, 0.93, 0.8), "MI_WoodTrim": Color(0.9, 0.78, 0.62)},
+	{"name": "straw", "MI_RoundTiles": [Color(1.12, 0.94, 0.62), 0.0], "MI_Plaster": Color(1.03, 1.02, 0.97), "MI_WoodTrim": Color(0.62, 0.55, 0.48)},
 	{"name": "moss", "MI_RoundTiles": [Color(0.62, 0.82, 0.48), 0.15], "MI_Plaster": Color(0.93, 0.92, 0.84), "MI_WoodTrim": Color(0.56, 0.52, 0.46)},
 	{"name": "ochre", "MI_RoundTiles": Color(0.7, 0.48, 0.38), "MI_Plaster": Color(1.0, 0.78, 0.5), "MI_WoodTrim": Color(0.76, 0.63, 0.5)},
 	{"name": "plum", "MI_RoundTiles": [Color(0.66, 0.46, 0.6), 0.0], "MI_Plaster": Color(1.0, 0.88, 0.86), "MI_WoodTrim": Color(0.6, 0.5, 0.5)},

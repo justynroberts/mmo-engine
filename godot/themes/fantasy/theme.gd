@@ -456,7 +456,7 @@ void fragment() {
 
 ## A house's windows lit from within, one on each wall, and a word on who is in for those close by: hidden till
 ## the server says someone is home (set_lit).
-func _house_windows(b: Array, y: float) -> Node3D:
+func _house_windows(b: Array, y: float, round_r := 0.0) -> Node3D:
 	var key := "%d,%d" % [roundi((float(b[0]) + float(b[2])) / 2.0), roundi((float(b[1]) + float(b[3])) / 2.0)]
 	var root := Node3D.new()
 	var glow := StandardMaterial3D.new()
@@ -469,6 +469,9 @@ func _house_windows(b: Array, y: float) -> Node3D:
 	var mx := (x0 + x1) / 2.0
 	var mz := (z0 + z1) / 2.0
 	var ground := y + height(mx, mz)
+	if round_r > 0.0: # a round house's windows are on its round wall, lower down
+		x0 = mx - round_r; x1 = mx + round_r; z0 = mz - round_r; z1 = mz + round_r
+		ground -= 0.5
 	for side in [[Vector3(mx, 0, z0 - 0.06), Vector3(0.55, 0.6, 0.02)], [Vector3(mx, 0, z1 + 0.06), Vector3(0.55, 0.6, 0.02)],
 			[Vector3(x0 - 0.06, 0, mz), Vector3(0.02, 0.6, 0.55)], [Vector3(x1 + 0.06, 0, mz), Vector3(0.02, 0.6, 0.55)]]:
 		var w := MeshInstance3D.new()
@@ -778,8 +781,12 @@ func build_cell(cx: int, cy: int) -> Node3D:
 		match t:
 			"house":
 				_chimney_at = Vector3.INF
-				node.add_child(_build_house(o["b"], float(o.get("y", 0.0)), int(o.get("v", 0)), batch))
-				node.add_child(_house_windows(o["b"], float(o.get("y", 0.0))))
+				var rr := _round_house(o["b"], float(o.get("y", 0.0)), int(o.get("v", 0)), batch)
+				if rr > 0.0:
+					node.add_child(_house_windows(o["b"], float(o.get("y", 0.0)), rr))
+				else:
+					node.add_child(_build_house(o["b"], float(o.get("y", 0.0)), int(o.get("v", 0)), batch))
+					node.add_child(_house_windows(o["b"], float(o.get("y", 0.0))))
 				if _chimney_at != Vector3.INF:
 					chimneys.append(_chimney_at + Vector3(0, float(o.get("y", 0.0)), 0))
 				# Every third house hangs a lantern by its south wall.
@@ -848,7 +855,8 @@ func build_cell(cx: int, cy: int) -> Node3D:
 		var f := path.get_file()
 		var leafy := (path.begins_with(FOREST) and (f.begins_with("Tree_") or f.begins_with("Bush_"))) or (path.begins_with(NATURE) and not f.begins_with("DeadTree")) \
 			or (path.begins_with(RegionsScript.ROOT) and (f.begins_with("Tree_") or f.begins_with("Bush_") or f.begins_with("Hedge")) and not f.contains("Dead") and not f.contains("Snow"))
-		var tint := _tint(path) * (chill if leafy else Color.WHITE)
+		# The pack's own leaves are already coloured by region: half the chill on them.
+		var tint := _tint(path) * ((Color.WHITE.lerp(chill, 0.5) if path.begins_with(RegionsScript.ROOT) else chill) if leafy else Color.WHITE)
 		if m:
 			node.add_child(_multi(m, batch[key], tint))
 		pt = lap("cell multi", pt)
@@ -1035,6 +1043,12 @@ func _land_dress(cx: int, cy: int, node: Node3D, batch: Dictionary, lights: Arra
 					continue
 				var pick: String = BUSHES[rng.randi() % BUSHES.size()] if roll < 0.04 * (1.0 - cold) else SMALL_ROCKS[rng.randi() % SMALL_ROCKS.size()]
 				var sc := rng.randf_range(0.35, 0.6) if pick.begins_with("Bush") else rng.randf_range(0.4, 0.85)
+				if not regions.pieces.is_empty():
+					var reg: int = regions.region_at(q)
+					var key := RegionsScript.weighted((RegionsScript.BUSHES if pick.begins_with("Bush") else RegionsScript.ROCKS)[reg], rng.randf())
+					put.call(regions.piece(key, rng.randi()), Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.6, 0.9)), Vector3(q.x, height(q.x, q.y) - 0.1, q.y)))
+					t += rng.randf_range(3.0, 5.5)
+					continue
 				put.call(FOREST + pick + ".gltf", Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * sc), Vector3(q.x, height(q.x, q.y) - 0.12, q.y)))
 			t += rng.randf_range(3.0, 5.5)
 	_reeds(cell, cold, node)
@@ -1568,7 +1582,7 @@ func _shore(cell: Rect2, cold: float, put: Callable) -> void:
 						var sc := rng.randf_range(0.45, 1.1)
 						put.call(COAST + SHORE_BOULDERS[rng.randi() % SHORE_BOULDERS.size()], Transform3D(turn.call().scaled(Vector3(sc, sc * rng.randf_range(0.7, 1.1), sc)), at - Vector3(0, 0.5, 0)))
 				elif hq > sl + 0.3 and hq < sl + 1.0:
-					if hib and roll < 0.12 + 0.1 * cold and rng.randf() < 0.5:
+					if hib and roll < 0.12 + 0.1 * cold:
 						hib_put.call(["coast/Rock_Slab", "coast/Rock_Ledge", "coast/Shore_Shingle", "coast/Rock_Columns" if causeway else "coast/Rock_Boulder"][rng.randi() % 4],
 							Transform3D(turn.call().scaled(Vector3.ONE * rng.randf_range(0.8, 1.3)), at - Vector3(0, 0.15, 0)))
 					elif roll < 0.12 + 0.1 * cold:
@@ -1735,12 +1749,13 @@ func _prop(o: Dictionary, batch: Dictionary) -> void:
 		for pth in dress:
 			_batch(batch, pth, dress[pth], 0.0)
 
-## Four in five of the world file's trees, bushes and rocks are their region's own (regions.gd): oak, holly and yew
-## in the oakwoods, hazel and thorn on the Burren, birch and pine on the bog, willow and alder by the lakes, pine,
-## fir and rowan on the mountains (under snow up high), ash and hawthorn in the pasture, wind-bent thorn on the coast.
-## The fifth stays the kit's, so the land keeps the look it had. True when it placed one.
+## With the Hibernia pack, every one of the world file's trees, bushes and rocks is its region's own (regions.gd): oak,
+## holly and yew in the oakwoods, hazel and thorn on the Burren, birch and pine on the bog, willow and alder by the
+## lakes, pine, fir and rowan on the mountains (under snow up high), ash and hawthorn in the pasture, wind-bent thorn
+## on the coast; the older kits' cartoon trees would sit oddly beside them. One tree in three has the region's ground
+## cover at its foot, and those out in the farmland a bush or a stone. True when it placed one.
 func _region_prop(t: String, v: int, x: float, y: float, s: float, turn: Basis, batch: Dictionary) -> bool:
-	if regions.pieces.is_empty() or v % 5 == 0:
+	if regions.pieces.is_empty():
 		return false
 	var reg: int = regions.region_at(Vector2(x, y))
 	var u := float((v / 3) % 1000) / 1000.0
@@ -1789,6 +1804,27 @@ func _region_prop(t: String, v: int, x: float, y: float, s: float, turn: Basis, 
 	if not batch.has(path):
 		batch[path] = []
 	batch[path].append(Transform3D(turn.scaled(Vector3.ONE * sc), Vector3(x, height(x, y) - sink, y)))
+	if t == "tree":
+		var rng := RandomNumberGenerator.new()
+		rng.seed = v * 17 + 3
+		var feet: Array = []
+		if v % 3 == 0 and not high:
+			var f: Array = regions.floor_piece(reg, rng.randf())
+			if not f.is_empty():
+				feet.append([regions.piece(f[0], rng.randi()), rng.randf_range(float(f[1]), float(f[2])), rng.randf_range(0.8, 2.2) * s])
+		if towns.at(Vector2(x, y)).get("farmstead", false):
+			for k in v % 3:
+				var stony := rng.randf() < 0.25 + 0.6 * land.cold_at(y)
+				var list: Dictionary = RegionsScript.ROCKS if stony else RegionsScript.BUSHES
+				feet.append([regions.piece(RegionsScript.weighted(list[reg], rng.randf()), rng.randi()), rng.randf_range(0.6, 0.9), rng.randf_range(1.6, 3.2) * s])
+		for f in feet:
+			if String(f[0]) == "":
+				continue
+			var a := rng.randf() * TAU
+			var at := Vector2(x, y) + Vector2(cos(a), sin(a)) * float(f[2])
+			if not batch.has(f[0]):
+				batch[f[0]] = []
+			batch[f[0]].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * float(f[1])), Vector3(at.x, height(at.x, at.y) - 0.08, at.y)))
 	return true
 
 ## Where snow lies on the ground at this latitude (as the ground shader draws it).
@@ -2582,6 +2618,15 @@ func _build_house(b: Array, base: float, v: int, batch: Dictionary, town: Dictio
 		town = towns.at(Vector2((float(b[0]) + float(b[2])) / 2.0, (float(b[1]) + float(b[3])) / 2.0))
 	var style: Dictionary = town["style"]
 	var pal: int = town["pal"]
+	var built := "town" if grand else _kind_of(town)
+	if built != "town":
+		style = style.duplicate()
+		style.merge(COTTAGE_STYLE, true)
+		# Each cottage its own roof: thatch mostly, slate in the north and now and then, and the odd one washed in
+		# a colour.
+		var r := float((absi(v) / 23) % 100) / 100.0
+		var north := land.cold_at((float(b[1]) + float(b[3])) / 2.0) > 0.55
+		pal = (1 if r < 0.7 else 2) if north else (2 if r < 0.6 else (1 if r < 0.88 else [4, 5, 7][absi(v) % 3]))
 	var x0: float = b[0]
 	var y0: float = b[1]
 	var x1: float = b[2]
@@ -2600,6 +2645,11 @@ func _build_house(b: Array, base: float, v: int, batch: Dictionary, town: Dictio
 	var w := x1 - x0
 	var d := y1 - y0
 	var tower := absf(w - d) < 2.5 and maxf(w, d) <= 14.0
+	if tower and not regions.pieces.is_empty() and not grand:
+		# A tall square house is a tower house: one among a village's cottages, one in four in a town.
+		tower = hsh % (4 if built == "town" else 11) == 0
+		if tower and built != "town":
+			grand = true # a tower house is of stone
 	var fl: Array = style["floors"]
 	var floors := 3 if tower else (2 if grand else int(fl[0]) + hsh % (int(fl[1]) - int(fl[0]) + 1))
 	var door_side := rng.randi() % 4
@@ -2728,6 +2778,91 @@ func _build_house(b: Array, base: float, v: int, batch: Dictionary, town: Dictio
 	for path in dress:
 		_batch(batch, path, dress[path], node.position.y)
 	return node
+
+## How a settlement builds, with the Hibernia pack: "town" (the market towns and the city: storeyed, timber and
+## plaster, as the Normans built them), "cottage" (villages and farmsteads: whitewashed cottages of one storey, the
+## odd two, under thatch or slate, with a tower house among them) or "rath" (villages named for a ringfort, and some
+## of the west's: round houses of stone or wattle under thatch). Kept on the settlement once worked out.
+func _kind_of(town: Dictionary) -> String:
+	if town.has("kind"):
+		return town["kind"]
+	var kind := "town"
+	if not regions.pieces.is_empty() and town.get("trade", "") != "market":
+		var c: Vector2 = town["c"]
+		var v: int = absi(int(town["v"]))
+		var reg: int = regions.region_at(c)
+		var west := reg in [RegionsScript.BOG, RegionsScript.BURREN, RegionsScript.UPLANDS, RegionsScript.COAST]
+		var farm: bool = town.get("farmstead", false)
+		if (not farm and regions.fort_near(c, 260.0)) or (west and v % (3 if farm else 4) == 0):
+			kind = "rath"
+		else:
+			kind = "cottage"
+	town["kind"] = kind
+	return kind
+
+const COTTAGE_STYLE := {"floors": [1, 1], "stone": 0.25, "jetty": 0.0, "woodgrid": 0.0, "balconies": false, "vines": 0.1, "pitch": 1.25, "timber_frame": true, "fence": "none", "paving": "Floor_UnevenBrick"}
+
+## A round house of the Hibernia pack in a ringfort village, for a footprint small enough: stone-walled or wattle
+## under a thatched cone (a beehive hut of stone in the Burren), sized to the footprint, with the village's yard
+## things by its door. The house's radius, or 0 when it is built the usual way.
+func _round_house(b: Array, base: float, v: int, batch: Dictionary) -> float:
+	if regions.pieces.is_empty():
+		return 0.0
+	var x0: float = b[0]
+	var y0: float = b[1]
+	var x1: float = b[2]
+	var y1: float = b[3]
+	var w := x1 - x0
+	var d := y1 - y0
+	if maxf(w, d) > 14.0:
+		return 0.0
+	var mid := Vector2((x0 + x1) / 2.0, (y0 + y1) / 2.0)
+	var town := towns.at(mid)
+	if _kind_of(town) != "rath":
+		return 0.0
+	var hsh := absi(v)
+	var reg: int = regions.region_at(mid)
+	var stem := "settlement/House_Wattle" if reg in [RegionsScript.OAKWOOD, RegionsScript.LAKELAND, RegionsScript.MEADOW] and hsh % 3 != 0 else "settlement/House_Stone"
+	if reg == RegionsScript.BURREN and hsh % 3 == 0 and minf(w, d) < 10.0:
+		stem = "burren/Hut"
+	var path := regions.piece(stem, hsh / 7)
+	if path == "":
+		return 0.0
+	var mesh := _mesh(path)
+	if mesh == null:
+		return 0.0
+	var size := mesh.get_aabb().size
+	var sc := clampf(minf(w, d) * 0.98 / maxf(size.x, size.z), 0.6, 1.8)
+	var at := Vector3(mid.x, base - 0.1, mid.y) # the floor, as _build_house stands its house on it
+	var turn := Basis(Vector3.UP, float(hsh % 628) / 100.0)
+	if not batch.has(path):
+		batch[path] = []
+	(batch[path] as Array).append(Transform3D(turn.scaled(Vector3.ONE * sc), at))
+	var r := maxf(size.x, size.z) * sc / 2.0
+	# The yard: the trade's things by the door, as at any house (door on the south side).
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hsh
+	var parts := {}
+	var put := func(name: String, xf: Transform3D):
+		if not parts.has(name):
+			parts[name] = []
+		parts[name].append(xf)
+	var dress := {}
+	# No brick path or picket fence at a round house: stepping stones out of the door instead.
+	var plain := town.duplicate()
+	plain["style"] = (town["style"] as Dictionary).duplicate()
+	plain["style"]["paving"] = ""
+	plain["style"]["fence"] = "none"
+	_house_yard(put, rng, Vector3(mid.x, 0, mid.y + r), Vector3(0, 0, 1), hsh, plain, dress, base)
+	var steps := regions.piece("lakeland/Path_Stones", hsh / 3)
+	if steps != "":
+		var sp := Vector2(mid.x, mid.y + r + 1.6)
+		dress[steps] = [Transform3D(Basis(Vector3.UP, PI / 2.0), Vector3(sp.x, height(sp.x, sp.y) - base + 0.02, sp.y))]
+	for name in parts:
+		_batch(batch, VILLAGE + String(name) + ".gltf", parts[name], base)
+	for pth in dress:
+		_batch(batch, pth, dress[pth], base)
+	return r
 
 ## A tiled roof chosen for the footprint's shape and stretched to fit it, gable ends, a chimney and dormers.
 func _house_roof(put: Callable, b: Array, top: float, tower: bool, hsh: int, pitch := 1.0, chimney_kind := -1) -> void:
@@ -2926,7 +3061,7 @@ func _house_yard(put: Callable, rng: RandomNumberGenerator, door: Vector3, out: 
 	# corner of its plot; the yard runs on up or down the slope).
 	var gy := func(q: Vector3) -> Vector3: return Vector3(q.x, height(q.x, q.z) - base, q.z)
 	# The path: the settlement's paving, each slab laid along the slope, a touch above the ground.
-	for k in 3:
+	for k in (3 if String(style["paving"]) != "" else 0):
 		var at: Vector3 = door + out * (VS * (1.0 + 2.0 * k))
 		var dx := height(at.x + 1.0, at.z) - height(at.x - 1.0, at.z)
 		var dz := height(at.x, at.z + 1.0) - height(at.x, at.z - 1.0)
@@ -3353,6 +3488,22 @@ func _river_mesh(r: Dictionary) -> Node3D:
 		else:
 			bushes.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(2.2, 3.4)), Vector3(p.x, height(p.x, p.y), p.y)))
 	node.add_child(_rock_node(rocks))
+	if not regions.pieces.is_empty() and not bushes.is_empty():
+		# Sallow and alder scrub along the banks, of the pack, a size with its trees.
+		var per := {}
+		for xf in bushes:
+			var q := Vector2(xf.origin.x, xf.origin.z)
+			var pth := regions.piece(["lakeland/Bush_Sallow", "lakeland/Bush_Sallow", RegionsScript.weighted(RegionsScript.BUSHES[regions.region_at(q)], rng.randf())][rng.randi() % 3], rng.randi())
+			if pth == "":
+				continue
+			if not per.has(pth):
+				per[pth] = []
+			per[pth].append(Transform3D(xf.basis.orthonormalized().scaled(Vector3.ONE * rng.randf_range(0.8, 1.2)), xf.origin - Vector3(0, 0.1, 0)))
+		for pth in per:
+			var pm := _mesh(pth)
+			if pm:
+				node.add_child(_multi(pm, per[pth]))
+		return node
 	var bm := _mesh(FOREST + "Bush_2_A_Color1.gltf")
 	if bm and not bushes.is_empty():
 		node.add_child(_multi(bm, bushes))

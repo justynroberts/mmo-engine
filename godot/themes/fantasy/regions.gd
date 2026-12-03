@@ -97,6 +97,26 @@ static func weighted(list: Array, u: float) -> String:
 			return String(e[0])
 	return String(list[-1][0])
 
+## What grows at a tree's foot in a region: one of its ground cover (flowers, ferns, moss, fungi; not the knolls,
+## pools or logs), weighted as the cover is. [key, smallest, largest scale].
+func floor_piece(reg: int, u: float) -> Array:
+	var list: Array = []
+	for e in COVER.get(reg, []):
+		var k := String(e[0])
+		if not (k.contains("Knoll") or k.contains("Pool") or k.contains("Puddle") or k.contains("Log") or k.contains("Stump") or k.contains("Bush")):
+			list.append(e)
+	if list.is_empty():
+		return []
+	var total := 0.0
+	for e in list:
+		total += float(e[1])
+	var at := u * total
+	for e in list:
+		at -= float(e[1])
+		if at <= 0.0:
+			return [e[0], e[2], e[3]]
+	return [list[-1][0], list[-1][2], list[-1][3]]
+
 # ------------------------------------------------------------------------------------------------- the map
 
 func _survey() -> void:
@@ -249,7 +269,7 @@ const BUSHES := {
 	BOG: [["bog/Bush_Myrtle", 3], ["bog/Heath_Heather", 3], ["bog/Heath_Ling", 2]],
 	BURREN: [["burren/Bush_Scrub", 3], ["burren/Bush_Juniper", 2]],
 	UPLANDS: [["uplands/Bush_Gorse", 3], ["uplands/Bush_Bilberry", 2], ["uplands/Heath_Heather", 2]],
-	LAKELAND: [["lakeland/Bush_Sallow", 4], ["meadow/Bush_Round", 1]],
+	LAKELAND: [["lakeland/Bush_Sallow", 1], ["meadow/Bush_Round", 2], ["oakwood/Bush_Holly", 1], ["meadow/Bush_Bramble", 1]],
 	COAST: [["coast/Bush_Gorse", 4], ["coast/Heath_Thrift", 1]],
 }
 const ROCKS := {
@@ -478,6 +498,14 @@ func _find_sites(locations: Array) -> void:
 			continue
 		sites.append({"c": Vector2(float(l.get("x", 0.0)), float(l.get("y", 0.0))), "r": float(l.get("r", 50.0)), "title": title,
 			"words": words, "seed": absi(hash(title))})
+
+## Whether a place named for a fort (a ráth, a lios, a dún) stands within `reach` of `p`: its folk live in round
+## houses, as a ringfort's did.
+func fort_near(p: Vector2, reach: float) -> bool:
+	for s in sites:
+		if (s["c"] as Vector2).distance_to(p) < reach and ((s["words"] as Array).has("rath") or (s["words"] as Array).has("lios") or (s["words"] as Array).has("dun")):
+			return true
+	return false
 
 ## The sites whose pieces might reach into `area`.
 func sites_near(area: Rect2) -> Array:
