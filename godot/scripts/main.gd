@@ -2248,6 +2248,8 @@ func _weather(delta: float) -> void:
 			theme.set_daylight(fresh["daylight"])
 		theme.set_zones(fresh.get("weather_zones", []) if fresh.get("weather_zones") is Array else [])
 		locations = fresh.get("locations", []) if fresh.get("locations") is Array else []
+		if "moods" in theme:
+			theme.moods.setup(locations)
 		info["pvp"] = fresh.get("pvp", false)
 		if fresh.get("quests") is Array and fresh["quests"] != info.get("quests"):
 			info["quests"] = fresh["quests"]
@@ -2671,17 +2673,21 @@ func _hear_bag(bag: Array) -> void:
 
 func _where() -> void:
 	var best := ""
+	var mood := ""
 	var best_r := INF
 	for l in locations:
 		var r := float(l.get("r", 0.0)) + (LEAVE_MARGIN if String(l.get("title", "")) == _here else 0.0)
 		if String(l.get("title", "")) != "" and me_pos.distance_to(Vector2(float(l.get("x", 0.0)), float(l.get("y", 0.0)))) <= r and r < best_r:
 			best = String(l.get("title", ""))
 			best_r = r
+			mood = String(l.get("mood", ""))
 	if best == _here:
 		return
 	if best != "":
 		hud.show_location(best)
-		hud.say("[color=#ffd27a]%s[/color]" % HudScript.esc(best))
+		# What kind of country it is, where the game says (a place's mood).
+		var feel: Array = {"dread": ["#e0705c", "dangerous country"], "fair": ["#a8dc8c", "fair country"], "wild": ["#8fbf9a", "wild country"], "blessed": ["#ffe08a", "holy ground"]}.get(mood, [])
+		hud.say("[color=#ffd27a]%s[/color]" % HudScript.esc(best) if feel.is_empty() else "[color=#ffd27a]%s[/color] [color=%s](%s)[/color]" % [HudScript.esc(best), feel[0], feel[1]])
 		sound.play("chime", -9.0, 0.0)
 	else:
 		hud.show_location(_here, true)

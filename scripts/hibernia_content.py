@@ -201,6 +201,8 @@ def main():
     move_stones(g, terrain)
     gate_stones(g)
     capital(g)
+    fair_country(g, towns, terrain)
+    moods(g)
 
     # ---- achievements
     have = {a["name"] for a in g.get("achievements", [])}
@@ -910,6 +912,86 @@ DISTRICTS = [
     ("ceathru na gceardaithe", "Ceathrú na gCeardaithe", -165.0, 165.0, 110.0, True, "market", "city"),
 ]
 SURNAMES = ["Byrne", "Kavanagh", "Walsh", "Murphy", "Kelly", "O'Brien", "Ryan", "O'Neill", "Doyle", "Gallagher", "Quinn", "Brennan", "Flynn", "Nolan"]
+
+
+# Lovely country near each town, for the eye: a meadow, a glen, a lake shore, found on dry, gentle, open land a
+# walk out of town (by water where there is any). Places of their own, with the `fair` mood and the dawn music.
+FAIR_NAMES = [
+    ("cluain na mblath", "Cluain na mBláth"), ("gleann na smol", "Gleann na Smól"), ("moinear an tsamhraidh", "Móinéar an tSamhraidh"),
+    ("cluain greine", "Cluain Gréine"), ("ros na seabhac", "Ros na Seabhac"), ("gort na feile", "Gort na Féile"),
+    ("gleann an ghrianain", "Gleann an Ghrianáin"), ("cluain na gcuach", "Cluain na gCuach"), ("bruach na sailearch", "Bruach na Sailearch"),
+    ("moin na mbeach", "Móin na mBeach"), ("cluain na nduilleog", "Cluain na nDuilleog"), ("gleann na fuiseoige", "Gleann na Fuiseoige"),
+    ("ard na smaointe", "Ard na Smaointe"), ("cluain an tsonais", "Cluain an tSonais"), ("gort an tsolais", "Gort an tSolais"),
+    ("bruach an eala", "Bruach an Eala"), ("gleann na sabhaircini", "Gleann na Sabhaircíní"), ("cluain na lon", "Cluain na Lon"),
+    ("moinear na mblath bui", "Móinéar na mBláth Buí"), ("ros na gcaorthann", "Ros na gCaorthann"), ("gleann an cheoil", "Gleann an Cheoil"),
+    ("cluain an earraigh", "Cluain an Earraigh"), ("bruach na smeara", "Bruach na Sméara"), ("ard an radhairc", "Ard an Radhairc"),
+]
+FAIR_R = 220.0
+
+
+def fair_country(g, towns, terrain=None):
+    """FAIR_NAMES, one by each town in turn, 500-1,100 units out: with the world's `terrain` the best of dry, gentle
+    and open ground, by water if it can be, else the inland side. Moved, not added again, on a later run."""
+    pos = {p["name"]: p for p in g["places"]}
+    names = {n for n, _ in FAIR_NAMES}
+    g["places"] = [p for p in g["places"] if p["name"] not in names]
+    others = [p for p in g["places"] if p.get("r", 0) < 1000]
+    for (name, title), t in zip(FAIR_NAMES, [t for t in towns if t in pos]):
+        tx, ty = pos[t]["x"], pos[t]["y"]
+        ring = [(tx + math.cos(a / 24 * math.tau) * d, ty + math.sin(a / 24 * math.tau) * d) for a in range(24) for d in range(500, 1101, 150)]
+        # Not over another named place.
+        ring = [c for c in ring if all(math.hypot(c[0] - p["x"], c[1] - p["y"]) > p.get("r", 0) + FAIR_R for p in others)] or ring
+        if terrain is not None:
+            def score(c):
+                dry, steep = terrain.ground(c[0], c[1], FAIR_R)
+                if dry < 0.85 or steep > 0.16 or terrain.built(c[0], c[1], FAIR_R, k=6) > 0.02:
+                    return None
+                shore = 1 - terrain.ground(c[0], c[1], FAIR_R * 1.8, k=5)[0] # some water near: a lake shore, a river
+                return (min(shore, 0.3), -steep)
+            scored = [(score(c), c) for c in ring]
+            scored = [(s_, c) for s_, c in scored if s_ is not None]
+            pick = max(scored, key=lambda x: x[0])[1] if scored else ring[0]
+        else:
+            pick = ring[0]
+        p = {"name": name, "x": round(pick[0], 1), "y": round(pick[1], 1), "r": FAIR_R, "title": title,
+             "sound": "forest", "music": "dawn", "mood": "fair"}
+        g["places"].append(p)
+        others.append(p)
+
+
+# How places feel (Place::mood): the client colours light, air and the map by it and tells players.
+DREAD = ["coill na mac tire", "dibheirgigh", "bru na boinne", "uaimh chruachan", "dun mor", "na saoirsi", "bealach na gcreach"]
+BLESSED = ["tara", "cashel", "clonmacnoise", "glendalough", "tobar", "clos na hardeaglaise"]
+FAIR = ["loch lein", "loch gile"]
+
+
+def moods(g):
+    """Dread over the haunts of the strongest beasts (a lair of chasing beasts of level 8 or more, not a lake: those
+    and the lesser mountains are wild) and DREAD; holy ground BLESSED; FAIR and fair_country's fair. The north's
+    great cold reaches are left to their own look."""
+    top = {}
+    for a in g["archetypes"]:
+        if a.get("behaviour") == "chase":
+            for h in [a.get("home")] + (a.get("homes") or []):
+                if h:
+                    top[h] = max(top.get(h, 0), a.get("level", 1))
+    for p in g["places"]:
+        n = p["name"]
+        if n.startswith("an tuaisceart") or p.get("mood") == "fair" and n not in FAIR:
+            continue
+        mood = None
+        if n in BLESSED:
+            mood = "blessed"
+        elif n in FAIR:
+            mood = "fair"
+        elif n in DREAD or (top.get(n, 0) >= 8 and not n.startswith("loch ") and p.get("r", 0) < 1000):
+            mood = "dread"
+        elif n in top and p.get("title") and (n.startswith("loch ") or p.get("sound") == "wind"):
+            mood = "wild"
+        if mood:
+            p["mood"] = mood
+        else:
+            p.pop("mood", None)
 
 
 def capital(g):

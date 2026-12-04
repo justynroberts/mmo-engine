@@ -30,6 +30,8 @@ var _built_bodies := 0       # how many KayKit characters were made (for the smo
 const LifeScript := preload("res://themes/fantasy/life.gd")
 const TownsScript := preload("res://themes/fantasy/towns.gd")
 const CityScript := preload("res://themes/fantasy/city.gd")
+const MoodsScript := preload("res://themes/fantasy/moods.gd")
+var moods = MoodsScript.new()
 const LandScript := preload("res://themes/fantasy/land.gd")
 const InteriorsScript := preload("res://themes/fantasy/interiors.gd")
 const RegionsScript := preload("res://themes/fantasy/regions.gd")
@@ -60,6 +62,7 @@ func setup(p_info: Dictionary, p_world: RefCounted) -> void:
 	towns.cold_at = land.cold_at
 	towns.survey(world)
 	regions.setup(world, info.get("locations", []) if info.get("locations") is Array else [])
+	moods.setup(info.get("locations", []) if info.get("locations") is Array else [])
 	# Every palette's tinted materials and washed textures now, while loading, not as the first village comes near;
 	# its copy of each piece over the next frames (_warm).
 	_prewash(["Roof_RoundTiles_6x8", "Wall_UnevenBrick_Window_Wide_Round", "Roof_Front_Brick6"])
@@ -848,6 +851,7 @@ func _daylight_frame(dt: float) -> void:
 	# Between the weathers, the air's own: dawn mist in the hollows, a haze that comes and goes, drifting wisps.
 	var morning := fposmod(day_phase() - 0.25 + 0.5, 1.0) < 0.5 # before noon
 	air.frame(e, dt, _here, height(_here.x, _here.y), sun_dir.y, morning, day, dusk, k, float(_wx["wind"]))
+	moods.frame(self, e, _sun, dt, _here, height(_here.x, _here.y), day, time_override >= 0.0)
 	# Underground (in a dungeon's interior): no sun or sky, a little warm light, and the dark closing in.
 	_under = move_toward(_under, 1.0 if in_interior(_here.x, _here.y) else 0.0, dt * 2.0)
 	if not interior_rects.is_empty():
@@ -1891,6 +1895,9 @@ func _region_prop(t: String, v: int, x: float, y: float, s: float, turn: Basis, 
 	var key := ""
 	var sc := s
 	var sink := 0.12
+	# Country to fear: most of its trees stand dead.
+	if t == "tree" and (v / 7) % 10 < 7 and moods.at(Vector2(x, y)) == "dread":
+		t = "tree_bare"
 	match t:
 		"tree":
 			var list: Array = RegionsScript.TREES[reg]

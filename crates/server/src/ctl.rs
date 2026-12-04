@@ -542,11 +542,12 @@ pub fn play_info(sim: &Sim, hs: &Handshake) -> String {
         "weather_zones": sim.zones,
         // Places with a title (named locations a client tells the player about as they walk in and out), or a sound or
         // music of their own (what a client plays inside them).
-        "locations": sim.places.iter().filter(|p| !p.title.is_empty() || !p.sound.is_empty() || !p.music.is_empty() || p.safe).map(|p| {
+        "locations": sim.places.iter().filter(|p| !p.title.is_empty() || !p.sound.is_empty() || !p.music.is_empty() || p.safe || !p.mood.is_empty()).map(|p| {
             let mut o = json!({"title": p.title, "x": p.x, "y": p.y, "r": p.r});
             if !p.sound.is_empty() { o["sound"] = json!(p.sound); }
             if !p.music.is_empty() { o["music"] = json!(p.music); }
             if p.safe { o["safe"] = json!(true); }
+            if !p.mood.is_empty() { o["mood"] = json!(p.mood); }
             o
         }).collect::<Vec<_>>(),
         "zone": hs.zone.as_ref().map(|z| z.index),

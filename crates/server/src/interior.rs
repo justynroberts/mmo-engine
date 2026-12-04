@@ -166,7 +166,7 @@ mod tests {
     use super::*;
 
     fn place() -> Place {
-        Place { name: "deep".into(), x: 300.0, y: 300.0, r: 200.0, title: String::new(), exit: None, sound: String::new(), music: String::new(), safe: false, hold: None, dock: false }
+        Place { name: "deep".into(), x: 300.0, y: 300.0, r: 200.0, title: String::new(), exit: None, sound: String::new(), music: String::new(), safe: false, hold: None, dock: false, mood: String::new() }
     }
 
     #[test]

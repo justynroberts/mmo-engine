@@ -3,7 +3,7 @@ import * as Slider from '@radix-ui/react-slider'
 import { Reorder } from 'framer-motion'
 import { Plus, Trash2 } from 'lucide-react'
 import { useId, type ReactNode } from 'react'
-import { BEAST_MODELS, MUSIC, SOUNDS, type Act, type Archetype, type Behaviour, type Cond, type GameFile, type Rule, type Seek, type Work } from '../api'
+import { BEAST_MODELS, MUSIC, MOODS, SOUNDS, type Act, type Archetype, type Behaviour, type Cond, type GameFile, type Rule, type Seek, type Work } from '../api'
 import {
   ACT_KINDS,
   addRule,
@@ -645,6 +645,12 @@ function PlacesSection({ game, setGame, b, setB }: Edit & Pick<Props, 'b' | 'set
                 onChange={(s) => patch(i, { music: s || undefined })}
               />
             </div>
+            <SelectField
+              label="Mood"
+              value={p.mood ?? ''}
+              options={[{ value: '', label: 'the land’s own' }, ...MOODS.map((s) => ({ value: s, label: s }))]}
+              onChange={(s) => patch(i, { mood: s || undefined })}
+            />
             <div className="grid grid-cols-3 gap-x-2 pt-1">
               <NumField label="X" value={p.x} onCommit={(n) => patch(i, { x: clamp(n, 0, 65536) })} />
               <NumField label="Y" value={p.y} onCommit={(n) => patch(i, { y: clamp(n, 0, 65536) })} />

@@ -1458,7 +1458,7 @@ mod tests {
     #[test]
     fn a_raid_dungeon_lets_in_only_a_raid() {
         let mut s = sim_with(|g| {
-            g.places.push(proto::game::Place { name: "hall".into(), x: 300.0, y: 300.0, r: 20.0, title: "The Hall".into(), exit: None, sound: String::new(), music: String::new(), safe: false, hold: None, dock: false });
+            g.places.push(proto::game::Place { name: "hall".into(), x: 300.0, y: 300.0, r: 20.0, title: "The Hall".into(), exit: None, sound: String::new(), music: String::new(), safe: false, hold: None, dock: false, mood: String::new() });
             g.dungeons = vec![DungeonDef { name: "The Hall".into(), place: "hall".into(), bots: vec![DungeonBot { bot: g.archetypes[0].name.clone(), count: 1 }], xp: 0, reward: None, group: 8, respawn_mins: 30.0, interior: None, raid: true }];
         });
         let (a, b) = (player(&mut s, 300.0, 300.0, "a"), player(&mut s, 305.0, 300.0, "b"));
@@ -1476,7 +1476,7 @@ mod tests {
     #[test]
     fn a_dungeon_gives_each_party_its_own_monsters() {
         let mut s = sim_with(|g| {
-            g.places.push(proto::game::Place { name: "crypt".into(), x: 300.0, y: 300.0, r: 20.0, title: "The Crypt".into(), exit: None, sound: String::new(), music: String::new(), safe: false, hold: None, dock: false });
+            g.places.push(proto::game::Place { name: "crypt".into(), x: 300.0, y: 300.0, r: 20.0, title: "The Crypt".into(), exit: None, sound: String::new(), music: String::new(), safe: false, hold: None, dock: false, mood: String::new() });
             g.dungeons = vec![DungeonDef { name: "The Crypt".into(), place: "crypt".into(), bots: vec![DungeonBot { bot: g.archetypes[0].name.clone(), count: 3 }], xp: 0, reward: Some(Stack { item: "medkit".into(), count: 1 }), group: 3, respawn_mins: 30.0, interior: None, raid: false }];
         });
         let (a, b) = (player(&mut s, 300.0, 300.0, "a"), player(&mut s, 305.0, 300.0, "b"));
@@ -1510,7 +1510,7 @@ mod tests {
     #[test]
     fn a_dungeon_with_rooms_takes_the_party_inside_lets_them_out_and_shuts_to_them_once_cleared() {
         let mut s = sim_with(|g| {
-            let place = |name: &str, x: f32, y: f32, r: f32| proto::game::Place { name: name.into(), x, y, r, title: String::new(), exit: None, sound: String::new(), music: String::new(), safe: false, hold: None, dock: false };
+            let place = |name: &str, x: f32, y: f32, r: f32| proto::game::Place { name: name.into(), x, y, r, title: String::new(), exit: None, sound: String::new(), music: String::new(), safe: false, hold: None, dock: false, mood: String::new() };
             g.places.push(place("barrow", 100.0, 400.0, 10.0));
             g.places.push(place("barrow inside", 300.0, 150.0, 150.0));
             let interior = Some(proto::realm::InteriorFile { place: "barrow inside".into(), rooms: 3, seed: 1 });

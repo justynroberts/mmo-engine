@@ -17505,7 +17505,8 @@
    "r": 35.0,
    "title": "Teamhair",
    "music": "holy",
-   "hold": ""
+   "hold": "",
+   "mood": "blessed"
   },
   {
    "name": "cashel",
@@ -17514,7 +17515,8 @@
    "r": 35.0,
    "title": "Caiseal",
    "music": "holy",
-   "hold": "mumhain"
+   "hold": "mumhain",
+   "mood": "blessed"
   },
   {
    "name": "clonmacnoise",
@@ -17524,7 +17526,8 @@
    "title": "Cluain Mhic Nóis",
    "sound": "holy",
    "music": "holy",
-   "safe": true
+   "safe": true,
+   "mood": "blessed"
   },
   {
    "name": "glendalough",
@@ -17534,7 +17537,8 @@
    "title": "Gleann Dá Loch",
    "sound": "holy",
    "music": "holy",
-   "safe": true
+   "safe": true,
+   "mood": "blessed"
   },
   {
    "name": "grianan of aileach",
@@ -17582,7 +17586,8 @@
    "r": 30.0,
    "title": "Brú na Bóinne",
    "sound": "crypt",
-   "music": "eerie"
+   "music": "eerie",
+   "mood": "dread"
   },
   {
    "name": "coill na mac tire",
@@ -17592,7 +17597,8 @@
    "title": "Coill na Mac Tíre",
    "sound": "forest",
    "music": "night",
-   "safe": false
+   "safe": false,
+   "mood": "dread"
   },
   {
    "name": "dibheirgigh",
@@ -17601,7 +17607,8 @@
    "r": 30.0,
    "title": "Campa na nDíbheirgeach",
    "sound": "fire",
-   "music": "battle"
+   "music": "battle",
+   "mood": "dread"
   },
   {
    "name": "tobar",
@@ -17610,7 +17617,8 @@
    "r": 14.0,
    "title": "Tobar Bríde",
    "sound": "holy",
-   "music": "holy"
+   "music": "holy",
+   "mood": "blessed"
   },
   {
    "name": "loch neathach",
@@ -17618,7 +17626,8 @@
    "y": 15489.6,
    "r": 992.0,
    "title": "Loch nEathach",
-   "sound": "river"
+   "sound": "river",
+   "mood": "wild"
   },
   {
    "name": "loch coirib",
@@ -17626,7 +17635,8 @@
    "y": 32342.4,
    "r": 608.0,
    "title": "Loch Coirib",
-   "sound": "river"
+   "sound": "river",
+   "mood": "wild"
   },
   {
    "name": "loch measca",
@@ -17634,7 +17644,8 @@
    "y": 29510.4,
    "r": 512.0,
    "title": "Loch Measca",
-   "sound": "river"
+   "sound": "river",
+   "mood": "wild"
   },
   {
    "name": "loch deirgeirt",
@@ -17642,7 +17653,8 @@
    "y": 39140.8,
    "r": 928.0,
    "title": "Loch Deirgeirt",
-   "sound": "river"
+   "sound": "river",
+   "mood": "wild"
   },
   {
    "name": "loch ri",
@@ -17650,7 +17662,8 @@
    "y": 30643.2,
    "r": 736.0,
    "title": "Loch Rí",
-   "sound": "river"
+   "sound": "river",
+   "mood": "wild"
   },
   {
    "name": "loch ailin",
@@ -17658,7 +17671,8 @@
    "y": 22571.2,
    "r": 384.0,
    "title": "Loch Ailín",
-   "sound": "river"
+   "sound": "river",
+   "mood": "wild"
   },
   {
    "name": "loch eirne",
@@ -17666,7 +17680,8 @@
    "y": 17897.6,
    "r": 512.0,
    "title": "Loch Éirne",
-   "sound": "river"
+   "sound": "river",
+   "mood": "wild"
   },
   {
    "name": "loch gile",
@@ -17674,7 +17689,8 @@
    "y": 20464.1,
    "r": 40.0,
    "title": "Loch Gile",
-   "sound": "river"
+   "sound": "river",
+   "mood": "fair"
   },
   {
    "name": "loch lein",
@@ -17682,7 +17698,8 @@
    "y": 51772.2,
    "r": 32.0,
    "title": "Loch Léin",
-   "sound": "river"
+   "sound": "river",
+   "mood": "fair"
   },
   {
    "name": "beanna boirche",
@@ -17690,7 +17707,8 @@
    "y": 21721.6,
    "r": 464.0,
    "title": "Beanna Boirche",
-   "sound": "wind"
+   "sound": "wind",
+   "mood": "dread"
   },
   {
    "name": "sleibhte chill mhantain",
@@ -17698,7 +17716,8 @@
    "y": 37299.2,
    "r": 496.0,
    "title": "Sléibhte Chill Mhantáin",
-   "sound": "wind"
+   "sound": "wind",
+   "mood": "wild"
   },
   {
    "name": "na cruacha dubha",
@@ -17714,7 +17733,8 @@
    "y": 47355.2,
    "r": 464.0,
    "title": "Na Gaibhlte",
-   "sound": "wind"
+   "sound": "wind",
+   "mood": "dread"
   },
   {
    "name": "sleibhte an chomaraigh",
@@ -17722,7 +17742,8 @@
    "y": 49054.4,
    "r": 336.0,
    "title": "Sléibhte an Chomaraigh",
-   "sound": "wind"
+   "sound": "wind",
+   "mood": "wild"
   },
   {
    "name": "na beanna beola",
@@ -17762,7 +17783,8 @@
    "y": 12940.8,
    "r": 592.0,
    "title": "Sliabh Speirín",
-   "sound": "wind"
+   "sound": "wind",
+   "mood": "wild"
   },
   {
    "name": "sliabh bladhma",
@@ -17770,7 +17792,8 @@
    "y": 37016.0,
    "r": 400.0,
    "title": "Sliabh Bladhma",
-   "sound": "wind"
+   "sound": "wind",
+   "mood": "dread"
   },
   {
    "name": "na staighri dubha",
@@ -17778,7 +17801,8 @@
    "y": 44806.4,
    "r": 336.0,
    "title": "Na Staighrí Dubha",
-   "sound": "wind"
+   "sound": "wind",
+   "mood": "dread"
   },
   {
    "name": "cnoc mhaoldomhnaigh",
@@ -17786,7 +17810,8 @@
    "y": 49337.6,
    "r": 400.0,
    "title": "Cnoc Mhaoldomhnaigh",
-   "sound": "wind"
+   "sound": "wind",
+   "mood": "wild"
   },
   {
    "name": "sliabh gcuillinn",
@@ -17802,7 +17827,8 @@
    "y": 21438.4,
    "r": 304.0,
    "title": "Binn Chuilceach",
-   "sound": "wind"
+   "sound": "wind",
+   "mood": "dread"
   },
   {
    "name": "sliabh mis",
@@ -17810,7 +17836,8 @@
    "y": 49763.2,
    "r": 336.0,
    "title": "Sliabh Mis",
-   "sound": "wind"
+   "sound": "wind",
+   "mood": "dread"
   },
   {
    "name": "cnoc breanainn",
@@ -17818,7 +17845,8 @@
    "y": 49337.6,
    "r": 240.0,
    "title": "Cnoc Bréanainn",
-   "sound": "wind"
+   "sound": "wind",
+   "mood": "dread"
   },
   {
    "name": "bealach na gcreach",
@@ -17827,7 +17855,8 @@
    "r": 25.0,
    "title": "Bealach na gCreach",
    "sound": "wind",
-   "music": "battle"
+   "music": "battle",
+   "mood": "dread"
   },
   {
    "name": "an tuaisceart 1",
@@ -18119,7 +18148,8 @@
    "r": 14.0,
    "title": "Uaimh Chruachan",
    "sound": "crypt",
-   "music": "eerie"
+   "music": "eerie",
+   "mood": "dread"
   },
   {
    "name": "dun mor",
@@ -18128,7 +18158,8 @@
    "r": 14.0,
    "title": "Uaimh Dhún Mór",
    "sound": "crypt",
-   "music": "battle"
+   "music": "battle",
+   "mood": "dread"
   },
   {
    "name": "uaimh chruachan istigh",
@@ -18136,7 +18167,8 @@
    "y": 3000.0,
    "r": 220.0,
    "sound": "crypt",
-   "music": "eerie"
+   "music": "eerie",
+   "mood": "dread"
   },
   {
    "name": "dun mor istigh",
@@ -18144,7 +18176,8 @@
    "y": 4200.0,
    "r": 240.0,
    "sound": "crypt",
-   "music": "battle"
+   "music": "battle",
+   "mood": "dread"
   },
   {
    "name": "teach osta cluain an chnoic",
@@ -25916,6 +25949,67 @@
    "title": "Cill na Coille"
   },
   {
+   "name": "na saoirsi",
+   "x": 46256.0,
+   "y": 31332.8,
+   "r": 105.0,
+   "title": "Na Saoirsí",
+   "sound": "night",
+   "music": "eerie",
+   "mood": "dread"
+  },
+  {
+   "name": "an baile uachtarach",
+   "x": 46478.0,
+   "y": 31317.8,
+   "r": 88.0,
+   "title": "An Baile Uachtarach",
+   "sound": "town",
+   "music": "capital",
+   "safe": true
+  },
+  {
+   "name": "an caislean",
+   "x": 46614.0,
+   "y": 31286.8,
+   "r": 84.0,
+   "title": "An Caisleán",
+   "sound": "fire",
+   "music": "capital",
+   "safe": true
+  },
+  {
+   "name": "clos na hardeaglaise",
+   "x": 46606.0,
+   "y": 31635.8,
+   "r": 62.0,
+   "title": "Clós na hArdeaglaise",
+   "sound": "holy",
+   "music": "holy",
+   "safe": true,
+   "mood": "blessed"
+  },
+  {
+   "name": "sraid na gceannaithe",
+   "x": 46536.0,
+   "y": 31707.8,
+   "r": 70.0,
+   "title": "Sráid na gCeannaithe",
+   "sound": "market",
+   "music": "city",
+   "safe": true
+  },
+  {
+   "name": "ceathru na gceardaithe",
+   "x": 46251.0,
+   "y": 31657.8,
+   "r": 110.0,
+   "title": "Ceathrú na gCeardaithe",
+   "sound": "market",
+   "music": "city",
+   "safe": true
+  },
+  {
    "name": "talamh seilge dublin",
    "x": 45852.2,
    "y": 31698.0,
@@ -26888,63 +26982,244 @@
    "music": "explore"
   },
   {
-   "name": "na saoirsi",
-   "x": 46256.0,
-   "y": 31332.8,
-   "r": 105.0,
-   "title": "Na Saoirsí",
-   "sound": "night",
-   "music": "eerie"
+   "name": "cluain na mblath",
+   "x": 46700.7,
+   "y": 30430.3,
+   "r": 220.0,
+   "title": "Cluain na mBláth",
+   "sound": "forest",
+   "music": "dawn",
+   "mood": "fair"
   },
   {
-   "name": "an baile uachtarach",
-   "x": 46478.0,
-   "y": 31317.8,
-   "r": 88.0,
-   "title": "An Baile Uachtarach",
-   "sound": "town",
-   "music": "capital",
-   "safe": true
+   "name": "gleann na smol",
+   "x": 41065.8,
+   "y": 49691.4,
+   "r": 220.0,
+   "title": "Gleann na Smól",
+   "sound": "forest",
+   "music": "dawn",
+   "mood": "fair"
   },
   {
-   "name": "an caislean",
-   "x": 46614.0,
-   "y": 31286.8,
-   "r": 84.0,
-   "title": "An Caisleán",
-   "sound": "fire",
-   "music": "capital",
-   "safe": true
+   "name": "moinear an tsamhraidh",
+   "x": 27620.4,
+   "y": 54834.8,
+   "r": 220.0,
+   "title": "Móinéar an tSamhraidh",
+   "sound": "forest",
+   "music": "dawn",
+   "mood": "fair"
   },
   {
-   "name": "clos na hardeaglaise",
-   "x": 46606.0,
-   "y": 31635.8,
-   "r": 62.0,
-   "title": "Clós na hArdeaglaise",
-   "sound": "holy",
-   "music": "holy",
-   "safe": true
+   "name": "cluain greine",
+   "x": 27422.7,
+   "y": 42227.5,
+   "r": 220.0,
+   "title": "Cluain Gréine",
+   "sound": "forest",
+   "music": "dawn",
+   "mood": "fair"
   },
   {
-   "name": "sraid na gceannaithe",
-   "x": 46536.0,
-   "y": 31707.8,
-   "r": 70.0,
-   "title": "Sráid na gCeannaithe",
-   "sound": "market",
-   "music": "city",
-   "safe": true
+   "name": "ros na seabhac",
+   "x": 22589.2,
+   "y": 34456.0,
+   "r": 220.0,
+   "title": "Ros na Seabhac",
+   "sound": "forest",
+   "music": "dawn",
+   "mood": "fair"
   },
   {
-   "name": "ceathru na gceardaithe",
-   "x": 46251.0,
-   "y": 31657.8,
-   "r": 110.0,
-   "title": "Ceathrú na gCeardaithe",
-   "sound": "market",
-   "music": "city",
-   "safe": true
+   "name": "gort na feile",
+   "x": 46149.4,
+   "y": 48211.0,
+   "r": 220.0,
+   "title": "Gort na Féile",
+   "sound": "forest",
+   "music": "dawn",
+   "mood": "fair"
+  },
+  {
+   "name": "gleann an ghrianain",
+   "x": 44211.0,
+   "y": 18490.9,
+   "r": 220.0,
+   "title": "Gleann an Ghrianáin",
+   "sound": "forest",
+   "music": "dawn",
+   "mood": "fair"
+  },
+  {
+   "name": "cluain na gcuach",
+   "x": 39015.1,
+   "y": 9534.7,
+   "r": 220.0,
+   "title": "Cluain na gCuach",
+   "sound": "forest",
+   "music": "dawn",
+   "mood": "fair"
+  },
+  {
+   "name": "bruach na sailearch",
+   "x": 38424.5,
+   "y": 44318.9,
+   "r": 220.0,
+   "title": "Bruach na Sailearch",
+   "sound": "forest",
+   "music": "dawn",
+   "mood": "fair"
+  },
+  {
+   "name": "moin na mbeach",
+   "x": 47356.4,
+   "y": 28524.7,
+   "r": 220.0,
+   "title": "Móin na mBeach",
+   "sound": "forest",
+   "music": "dawn",
+   "mood": "fair"
+  },
+  {
+   "name": "cluain na nduilleog",
+   "x": 27562.4,
+   "y": 20446.4,
+   "r": 220.0,
+   "title": "Cluain na nDuilleog",
+   "sound": "forest",
+   "music": "dawn",
+   "mood": "fair"
+  },
+  {
+   "name": "gleann na fuiseoige",
+   "x": 32456.8,
+   "y": 31895.0,
+   "r": 220.0,
+   "title": "Gleann na Fuiseoige",
+   "sound": "forest",
+   "music": "dawn",
+   "mood": "fair"
+  },
+  {
+   "name": "ard na smaointe",
+   "x": 46544.7,
+   "y": 24438.6,
+   "r": 220.0,
+   "title": "Ard na Smaointe",
+   "sound": "forest",
+   "music": "dawn",
+   "mood": "fair"
+  },
+  {
+   "name": "cluain an tsonais",
+   "x": 41718.0,
+   "y": 27661.4,
+   "r": 220.0,
+   "title": "Cluain an tSonais",
+   "sound": "forest",
+   "music": "dawn",
+   "mood": "fair"
+  },
+  {
+   "name": "gort an tsolais",
+   "x": 35993.3,
+   "y": 47127.2,
+   "r": 220.0,
+   "title": "Gort an tSolais",
+   "sound": "forest",
+   "music": "dawn",
+   "mood": "fair"
+  },
+  {
+   "name": "bruach an eala",
+   "x": 16974.4,
+   "y": 48771.2,
+   "r": 220.0,
+   "title": "Bruach an Eala",
+   "sound": "forest",
+   "music": "dawn",
+   "mood": "fair"
+  },
+  {
+   "name": "gleann na sabhaircini",
+   "x": 52397.4,
+   "y": 20146.8,
+   "r": 220.0,
+   "title": "Gleann na Sabhaircíní",
+   "sound": "forest",
+   "music": "dawn",
+   "mood": "fair"
+  },
+  {
+   "name": "cluain na lon",
+   "x": 23367.8,
+   "y": 41477.0,
+   "r": 220.0,
+   "title": "Cluain na Lon",
+   "sound": "forest",
+   "music": "dawn",
+   "mood": "fair"
+  },
+  {
+   "name": "moinear na mblath bui",
+   "x": 30285.0,
+   "y": 28838.6,
+   "r": 220.0,
+   "title": "Móinéar na mBláth Buí",
+   "sound": "forest",
+   "music": "dawn",
+   "mood": "fair"
+  },
+  {
+   "name": "ros na gcaorthann",
+   "x": 40884.2,
+   "y": 36716.4,
+   "r": 220.0,
+   "title": "Ros na gCaorthann",
+   "sound": "forest",
+   "music": "dawn",
+   "mood": "fair"
+  },
+  {
+   "name": "gleann an cheoil",
+   "x": 41898.4,
+   "y": 41447.8,
+   "r": 220.0,
+   "title": "Gleann an Cheoil",
+   "sound": "forest",
+   "music": "dawn",
+   "mood": "fair"
+  },
+  {
+   "name": "cluain an earraigh",
+   "x": 40857.2,
+   "y": 20296.6,
+   "r": 220.0,
+   "title": "Cluain an Earraigh",
+   "sound": "forest",
+   "music": "dawn",
+   "mood": "fair"
+  },
+  {
+   "name": "bruach na smeara",
+   "x": 31413.3,
+   "y": 15983.2,
+   "r": 220.0,
+   "title": "Bruach na Sméara",
+   "sound": "forest",
+   "music": "dawn",
+   "mood": "fair"
+  },
+  {
+   "name": "ard an radhairc",
+   "x": 19245.1,
+   "y": 26777.4,
+   "r": 220.0,
+   "title": "Ard an Radhairc",
+   "sound": "forest",
+   "music": "dawn",
+   "mood": "fair"
   }
  ],
  "routes": [

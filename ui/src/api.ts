@@ -243,7 +243,11 @@ export interface Place {
   hold?: string
   /** A harbour: boats sail from it to the other docks for coin (/sail). */
   dock?: boolean
+  /** How the place feels (one of MOODS): clients colour the light, the air and the map by it. */
+  mood?: string
 }
+/** What a place's mood may be (proto::game::MOODS). */
+export const MOODS = ['fair', 'wild', 'dread', 'blessed'] as const
 /** What a place's sound and music may be (proto::game::SOUNDS, MUSIC). */
 export const SOUNDS = ['sea', 'river', 'forest', 'night', 'wind', 'rain', 'fire', 'town', 'market', 'crypt', 'holy', 'battle'] as const
 export const MUSIC = ['explore', 'town', 'night', 'battle', 'eerie', 'holy', 'city', 'capital', 'tavern', 'sea', 'storm', 'dawn', 'none'] as const

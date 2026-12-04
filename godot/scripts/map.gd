@@ -12,6 +12,8 @@ var others: Array = []
 ## Named places ([{title, x, y, r}]) and marks ([[Vector2, "!" | "?" | "trade"], ...]: a quest to take, one to hand in,
 ## a trader; or [Vector2, "dungeon", label]) drawn over the picture.
 var places: Array = []
+const MOOD_INK := {"dread": Color("d0503c"), "fair": Color("8fd06a"), "wild": Color("3f8f5a"), "blessed": Color("f0cc60")}
+const MOOD_KEY := {"dread": "dangerous country", "fair": "fair country", "wild": "wild country", "blessed": "holy ground"}
 var marks: Array = []
 ## Fog of war (explored.gd): laid over the picture, and places and marks in it left unnamed.
 var explored: RefCounted
@@ -234,6 +236,23 @@ func _draw() -> void:
 	var known := func(p: Vector2) -> bool:
 		return explored == null or explored.seen(p) > 0.25
 	var shown := marks.filter(func(m): return String(m[1]) == "goal" or known.call(m[0]))
+	# Kinds of country (a place's mood), washed over the land where it has been seen: dangerous red, fair green,
+	# wild deep green, holy gold; dangerous country ringed as well, so it reads at a glance.
+	var moods_seen := {}
+	for l in places:
+		var mood := String(l.get("mood", ""))
+		if not MOOD_INK.has(mood):
+			continue
+		var wp := Vector2(float(l.get("x", 0.0)), float(l.get("y", 0.0)))
+		var rr := float(l.get("r", 0.0)) / view.size.x * side
+		var at: Vector2 = to.call(wp)
+		if rr < 2.0 or not inside.grow(rr).has_point(at) or not known.call(wp):
+			continue
+		moods_seen[mood] = true
+		var ink: Color = MOOD_INK[mood]
+		draw_circle(at, rr, Color(ink, 0.2))
+		if mood == "dread":
+			draw_arc(at, rr, 0.0, TAU, 48, Color(ink, 0.75), 1.5, true)
 	for m in shown:
 		var at: Vector2 = icon_at.call(m)
 		if not inside.has_point(at):
@@ -327,6 +346,9 @@ func _draw() -> void:
 	for m in shown:
 		kinds[String(m[1])] = true
 	var key := [["you", YOU, true]]
+	for mood in ["dread", "fair", "wild", "blessed"]:
+		if moods_seen.has(mood):
+			key.append([MOOD_KEY[mood], MOOD_INK[mood], true])
 	if explored != null:
 		key.append(["not yet explored", Color(0.25, 0.23, 0.2), true])
 	if not others.is_empty():

@@ -38,6 +38,11 @@ first.
 
 ## Done
 
+- **2026-12-04 Kinds of country.** The map was one green from coast to coast. Places now have a mood: lovely
+  country (fair: brighter, richer light, pollen on the air, a meadow, glen or lake shore by every town), wild country
+  (the lesser mountains and great lakes: greener, mistier), dangerous country (the strongest beasts' haunts, the
+  bandits' camp, the caves, Brú na Bóinne, the wolf wood, the Liberties: grey, dim, the sky closed over, ash on the
+  air, the trees dead) and holy ground (gold). Walking in says which, and the map washes each over the land.
 - **2026-12-04 A capital of districts, and ground that varies.** Áth Cliath was 942 identical red-roofed terraces
   on a grid round a small castle. The recipe's `city_plan: 2` lays it out in districts inside the same wall (the
   country outside is unchanged: 8 bushes of 3.4 million objects): a citadel with a great keep and donjon in the

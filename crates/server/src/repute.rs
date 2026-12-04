@@ -386,7 +386,7 @@ mod tests {
         let mut g = GameFile::default_game();
         g.rules.plea_pct = 100.0;
         for (n, x) in [("kells", 500.0), ("trim", 900.0)] {
-            g.places.push(Place { name: n.into(), x, y: 500.0, r: 60.0, title: String::new(), exit: None, sound: String::new(), music: String::new(), safe: false, hold: None, dock: false });
+            g.places.push(Place { name: n.into(), x, y: 500.0, r: 60.0, title: String::new(), exit: None, sound: String::new(), music: String::new(), safe: false, hold: None, dock: false, mood: String::new() });
         }
         let base = g.archetypes[0].clone();
         let blow = Some(g.actions[0].name.clone());
@@ -433,7 +433,7 @@ mod tests {
     #[test]
     fn game_living_by_a_town_is_hunted_not_murdered() {
         let mut g = GameFile::default_game();
-        g.places.push(Place { name: "kells".into(), x: 500.0, y: 500.0, r: 60.0, title: String::new(), exit: None, sound: String::new(), music: String::new(), safe: false, hold: None, dock: false });
+        g.places.push(Place { name: "kells".into(), x: 500.0, y: 500.0, r: 60.0, title: String::new(), exit: None, sound: String::new(), music: String::new(), safe: false, hold: None, dock: false, mood: String::new() });
         let mut deer = g.archetypes[0].clone();
         (deer.name, deer.behaviour, deer.attack, deer.count, deer.home, deer.rules, deer.xp) = ("deer".into(), Behaviour::Idle, None, 0, Some("kells".into()), vec![], 10);
         g.archetypes.push(deer);
