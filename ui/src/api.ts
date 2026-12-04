@@ -284,6 +284,9 @@ export interface ItemDef {
   look?: string
   /** A potion: drinking it (its uses at once, as any item) also leaves this on the drinker for a while. */
   potion?: PotionFile
+  /** Its picture: one of the item pictures by name (ICON_STEMS in itemIcons.ts, e.g. "sword_rune", "cake"; lower-case
+   *  letters, digits and _, at most 32). Absent, clients pick one from the title's words and what the item does. */
+  icon?: string
 }
 
 /** What a potion leaves on its drinker for secs (1..3600): might and toughness shares (0..2) as gear's, speed (0..4)

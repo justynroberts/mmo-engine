@@ -185,6 +185,7 @@ void fragment() {
 	# all from world position and the cell's land map (land.gd ground_map) so every client sees the same land.
 	var sh := Shader.new()
 	sh.code = """shader_type spatial;
+uniform sampler2D noise_tex : filter_linear, repeat_enable; // theme.gd _noise_texture
 uniform float rocky = 0.0; // 1 on crags: rock except in the flattest hollows
 uniform sampler2D land_map : filter_linear, repeat_disable; // land.gd ground_map: r road, g paved or field, b wet, a woodland
 uniform vec2 land_origin;
@@ -214,9 +215,11 @@ float coast_sand(vec2 p) {
 	return smoothstep(0.42, 0.58, mix(mix(ch(k), ch(k + ivec2(1, 0)), u.x), mix(ch(k + ivec2(0, 1)), ch(k + ivec2(1, 1)), u.x), u.y));
 }
 float h(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+// Smooth noise, read from a texture of random values (one fetch where working it out is four hashes; the ground
+// asks for it a hundred times a pixel). It repeats every 256 of whatever it is given, far past anything seen at once.
 float n(vec2 p) {
-	vec2 i = floor(p); vec2 f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
-	return mix(mix(h(i), h(i + vec2(1, 0)), u.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), u.x), u.y);
+	vec2 i = floor(p); vec2 f = fract(p);
+	return texture(noise_tex, (i + f * f * (3.0 - 2.0 * f) + 0.5) / 256.0).r;
 }
 float fbm(vec2 p) { float v = 0.0; float a = 0.5; for (int k = 0; k < 4; k++) { v += a * n(p); p *= 2.03; a *= 0.5; } return v; }
 // The ground's grain: lumps about a unit across with finer ones on them, 0 .. 1.
@@ -234,66 +237,90 @@ void fragment() {
 	c = mix(c, vec3(0.30, 0.50, 0.22), smoothstep(0.58, 0.72, fbm(q / 6.0 + 21.0)) * 0.35);
 	// High ground in the warm south: heath and dry gold.
 	float up = smoothstep(17.0 * world_relief, 27.0 * world_relief, wp.y + 4.0 * n(q * 0.05)) * (1.0 - cold);
-	c = mix(c, mix(vec3(0.56, 0.52, 0.29), vec3(0.45, 0.36, 0.31), smoothstep(0.4, 0.65, fbm(q / 20.0 + 5.0))), up * 0.4);
+	if (up > 0.0) {
+		c = mix(c, mix(vec3(0.56, 0.52, 0.29), vec3(0.45, 0.36, 0.31), smoothstep(0.4, 0.65, fbm(q / 20.0 + 5.0))), up * 0.4);
+	}
 	// The cold north: grey-green tussock, heather, stony ground and frost.
-	vec3 tun = mix(vec3(0.42, 0.48, 0.37), vec3(0.54, 0.56, 0.44), smoothstep(0.3, 0.7, fbm(q / 16.0)));
-	tun = mix(tun, vec3(0.46, 0.36, 0.38), smoothstep(0.55, 0.72, fbm(q / 22.0 + 3.0)) * 0.55);
-	tun = mix(tun, vec3(0.52, 0.52, 0.50), smoothstep(0.62, 0.8, fbm(q / 9.0 + 11.0)) * 0.5);
-	c = mix(c, tun, cold);
+	if (cold > 0.005) {
+		vec3 tun = mix(vec3(0.42, 0.48, 0.37), vec3(0.54, 0.56, 0.44), smoothstep(0.3, 0.7, fbm(q / 16.0)));
+		tun = mix(tun, vec3(0.46, 0.36, 0.38), smoothstep(0.55, 0.72, fbm(q / 22.0 + 3.0)) * 0.55);
+		tun = mix(tun, vec3(0.52, 0.52, 0.50), smoothstep(0.62, 0.8, fbm(q / 9.0 + 11.0)) * 0.5);
+		c = mix(c, tun, cold);
+	}
 	// Hibernia's regions (regions.gd), each its own ground, blended over their borders.
 	if (region_size > 0.0) {
 		vec4 ra = texture(region_a, q / region_size);
 		vec4 rb = texture(region_b, q / region_size);
 		float keep = 1.0 - 0.45 * cold;
-		// The Burren: grey limestone pavement split into clints by dark grikes, grass and flowers only in the cracks.
-		vec3 lime = vec3(0.67, 0.66, 0.62) * (0.84 + 0.22 * fbm(q * 0.45));
-		vec2 gq = q + 5.0 * vec2(fbm(q * 0.04), fbm(q * 0.04 + 3.0));
-		float col = floor(gq.x / 4.7);
-		float grike = max(smoothstep(0.468, 0.492, abs(fract(gq.x / 4.7) - 0.5)), smoothstep(0.472, 0.495, abs(fract(gq.y / (5.0 + 3.0 * h(vec2(col, 1.7))) + h(vec2(col, 9.1))) - 0.5)));
-		lime *= 0.9 + 0.18 * h(vec2(col, floor(gq.y / 5.5)));
-		lime = mix(lime, vec3(0.26, 0.32, 0.19), grike * 0.8);
-		float turf = smoothstep(0.45, 0.65, fbm(q / 11.0 + 2.0));
-		c = mix(c, lime, ra.r * 0.85 * (1.0 - 0.8 * turf) * keep);
-		// Bog: dark peat under rust and olive moor grass, bog cotton white over the wettest of it.
-		vec3 moor = mix(vec3(0.55, 0.42, 0.24), vec3(0.42, 0.42, 0.24), smoothstep(0.35, 0.65, fbm(q / 7.0 + 4.0)));
-		moor = mix(moor, vec3(0.30, 0.23, 0.16), smoothstep(0.6, 0.78, fbm(q / 11.0 + 8.0)) * 0.8);
-		c = mix(c, moor, ra.g * 0.85 * keep);
-		// The mountains: heather, purple-brown, with bracken and the yellow of gorse in flower.
-		vec3 heath = mix(vec3(0.40, 0.29, 0.33), vec3(0.50, 0.44, 0.30), smoothstep(0.35, 0.65, fbm(q / 8.0 + 6.0)));
-		heath = mix(heath, vec3(0.56, 0.43, 0.22), smoothstep(0.6, 0.75, fbm(q / 13.0 + 2.0)) * 0.7);
-		c = mix(c, heath, ra.b * 0.8 * keep);
-		// The coast: short, bright, salt-bitten turf, pink with thrift.
-		vec3 turf2 = mix(vec3(0.42, 0.60, 0.26), vec3(0.50, 0.62, 0.30), fbm(q / 6.0));
-		c = mix(c, turf2, ra.a * 0.55 * keep);
-		// The oakwoods: deep green, with a haze of bluebells in drifts.
-		vec3 oak = mix(vec3(0.25, 0.40, 0.15), vec3(0.32, 0.45, 0.19), fbm(q / 10.0));
-		oak = mix(oak, vec3(0.40, 0.40, 0.66), smoothstep(0.62, 0.78, fbm(q / 16.0 + 11.0)) * 0.55);
-		c = mix(c, oak, rb.r * 0.6 * keep);
-		// Lake country: lush, blue-green, rushy.
-		c = mix(c, mix(vec3(0.28, 0.50, 0.25), vec3(0.36, 0.52, 0.30), fbm(q / 12.0)), rb.g * 0.5 * keep);
+		if (ra.r > 0.01) {
+			// The Burren: grey limestone pavement split into clints by dark grikes, grass and flowers only in the cracks.
+			vec3 lime = vec3(0.67, 0.66, 0.62) * (0.84 + 0.22 * fbm(q * 0.45));
+			vec2 gq = q + 5.0 * vec2(fbm(q * 0.04), fbm(q * 0.04 + 3.0));
+			float col = floor(gq.x / 4.7);
+			float grike = max(smoothstep(0.468, 0.492, abs(fract(gq.x / 4.7) - 0.5)), smoothstep(0.472, 0.495, abs(fract(gq.y / (5.0 + 3.0 * h(vec2(col, 1.7))) + h(vec2(col, 9.1))) - 0.5)));
+			lime *= 0.9 + 0.18 * h(vec2(col, floor(gq.y / 5.5)));
+			lime = mix(lime, vec3(0.26, 0.32, 0.19), grike * 0.8);
+			float turf = smoothstep(0.45, 0.65, fbm(q / 11.0 + 2.0));
+			c = mix(c, lime, ra.r * 0.85 * (1.0 - 0.8 * turf) * keep);
+		}
+		if (ra.g > 0.01) {
+			// Bog: dark peat under rust and olive moor grass, bog cotton white over the wettest of it.
+			vec3 moor = mix(vec3(0.55, 0.42, 0.24), vec3(0.42, 0.42, 0.24), smoothstep(0.35, 0.65, fbm(q / 7.0 + 4.0)));
+			moor = mix(moor, vec3(0.30, 0.23, 0.16), smoothstep(0.6, 0.78, fbm(q / 11.0 + 8.0)) * 0.8);
+			c = mix(c, moor, ra.g * 0.85 * keep);
+		}
+		if (ra.b > 0.01) {
+			// The mountains: heather, purple-brown, with bracken and the yellow of gorse in flower.
+			vec3 heath = mix(vec3(0.40, 0.29, 0.33), vec3(0.50, 0.44, 0.30), smoothstep(0.35, 0.65, fbm(q / 8.0 + 6.0)));
+			heath = mix(heath, vec3(0.56, 0.43, 0.22), smoothstep(0.6, 0.75, fbm(q / 13.0 + 2.0)) * 0.7);
+			c = mix(c, heath, ra.b * 0.8 * keep);
+		}
+		if (ra.a > 0.01) {
+			// The coast: short, bright, salt-bitten turf, pink with thrift.
+			vec3 turf2 = mix(vec3(0.42, 0.60, 0.26), vec3(0.50, 0.62, 0.30), fbm(q / 6.0));
+			c = mix(c, turf2, ra.a * 0.55 * keep);
+		}
+		if (rb.r > 0.01) {
+			// The oakwoods: deep green, with a haze of bluebells in drifts.
+			vec3 oak = mix(vec3(0.25, 0.40, 0.15), vec3(0.32, 0.45, 0.19), fbm(q / 10.0));
+			oak = mix(oak, vec3(0.40, 0.40, 0.66), smoothstep(0.62, 0.78, fbm(q / 16.0 + 11.0)) * 0.55);
+			c = mix(c, oak, rb.r * 0.6 * keep);
+		}
+		if (rb.g > 0.01) {
+			// Lake country: lush, blue-green, rushy.
+			c = mix(c, mix(vec3(0.28, 0.50, 0.25), vec3(0.36, 0.52, 0.30), fbm(q / 12.0)), rb.g * 0.5 * keep);
+		}
 	}
 	// Autumn: the meadow goes over to straw and rust in drifts.
-	c = mix(c, mix(vec3(0.62, 0.52, 0.24), vec3(0.55, 0.36, 0.18), smoothstep(0.4, 0.7, fbm(q / 24.0 + 9.0))), world_autumn * (1.0 - cold) * 0.55);
+	if (world_autumn > 0.0) {
+		c = mix(c, mix(vec3(0.62, 0.52, 0.24), vec3(0.55, 0.36, 0.18), smoothstep(0.4, 0.7, fbm(q / 24.0 + 9.0))), world_autumn * (1.0 - cold) * 0.55);
+	}
 	c *= 0.94 + 0.12 * fbm(q * 0.6);
-	c = mix(c, vec3(0.80, 0.85, 0.90), cold * cold * smoothstep(0.55, 0.72, fbm(q * 0.9 + 4.0)) * 0.3);
+	if (cold > 0.05) {
+		c = mix(c, vec3(0.80, 0.85, 0.90), cold * cold * smoothstep(0.55, 0.72, fbm(q * 0.9 + 4.0)) * 0.3);
+	}
 	// By water the grass is lush and dark, and the very edge is mud.
 	float wet = lm.b;
 	c = mix(c, mix(vec3(0.24, 0.45, 0.17), vec3(0.32, 0.41, 0.27), cold), smoothstep(0.05, 0.6, wet) * 0.7);
 	c = mix(c, vec3(0.38, 0.33, 0.24), smoothstep(0.88, 1.0, wet + 0.1 * (n(q * 0.8) - 0.5)) * 0.8);
 	// Under trees: leaf litter and moss (needles and stones in the north).
 	float wood = smoothstep(0.1, 0.7, lm.a + 0.3 * (n(q * 0.5) - 0.5));
-	vec3 litter = mix(vec3(0.31, 0.37, 0.17), vec3(0.40, 0.34, 0.21), smoothstep(0.4, 0.6, fbm(q * 0.8)));
-	litter = mix(litter, vec3(0.36, 0.36, 0.32), cold * 0.6) * (0.88 + 0.24 * h(floor(q * 3.0)));
-	c = mix(c, litter, wood * 0.55);
+	if (wood > 0.0) {
+		vec3 litter = mix(vec3(0.31, 0.37, 0.17), vec3(0.40, 0.34, 0.21), smoothstep(0.4, 0.6, fbm(q * 0.8)));
+		litter = mix(litter, vec3(0.36, 0.36, 0.32), cold * 0.6) * (0.88 + 0.24 * h(floor(q * 3.0)));
+		c = mix(c, litter, wood * 0.55);
+	}
 	// Fields by farmsteads: strips of wheat, greens, barley and plough, furrowed one way or the other.
 	float field = lm.g * (1.0 - smoothstep(0.0, 0.08, lm.r));
-	float across = lm.g > 0.75 ? q.x : q.y;
-	float along = lm.g > 0.75 ? q.y : q.x;
-	float strip = h(vec2(floor(across / 6.5), floor(along / 45.0)) + 3.1);
-	vec3 crop = strip < 0.35 ? vec3(0.80, 0.67, 0.33) : strip < 0.6 ? vec3(0.37, 0.55, 0.20) : strip < 0.82 ? vec3(0.46, 0.35, 0.23) : vec3(0.64, 0.64, 0.31);
-	crop = mix(crop, crop * vec3(0.85, 0.9, 0.92) + vec3(0.04), cold);
-	crop *= 0.8 + 0.28 * (0.5 + 0.5 * sin(across * 3.4)) + 0.08 * (n(q * 1.3) - 0.5);
-	c = mix(c, crop, smoothstep(0.05, 0.35, field + 0.1 * (n(q * 0.9) - 0.5)) * step(0.02, field));
+	if (field > 0.02) {
+		float across = lm.g > 0.75 ? q.x : q.y;
+		float along = lm.g > 0.75 ? q.y : q.x;
+		float strip = h(vec2(floor(across / 6.5), floor(along / 45.0)) + 3.1);
+		vec3 crop = strip < 0.35 ? vec3(0.80, 0.67, 0.33) : strip < 0.6 ? vec3(0.37, 0.55, 0.20) : strip < 0.82 ? vec3(0.46, 0.35, 0.23) : vec3(0.64, 0.64, 0.31);
+		crop = mix(crop, crop * vec3(0.85, 0.9, 0.92) + vec3(0.04), cold);
+		crop *= 0.8 + 0.28 * (0.5 + 0.5 * sin(across * 3.4)) + 0.08 * (n(q * 1.3) - 0.5);
+		c = mix(c, crop, smoothstep(0.05, 0.35, field + 0.1 * (n(q * 0.9) - 0.5)) * step(0.02, field));
+	}
 	// A world file's own fields: each its crop, furrowed (or mown) along its own angle.
 	if (field_on > 0.5) {
 		vec2 fm = texture(field_map, (q - land_origin) / 128.0).rg;
@@ -326,9 +353,11 @@ void fragment() {
 	}
 	// Steep ground is bare rock.
 	float slope = 1.0 - clamp(wn.y, 0.0, 1.0);
-	vec3 rock = vec3(0.47, 0.45, 0.42) * (0.8 + 0.4 * fbm(q * 0.25 + wp.y * 0.1));
-	rock = mix(rock, rock * vec3(0.92, 0.96, 1.04), cold);
-	c = mix(c, rock, max(smoothstep(0.28, 0.5, slope), rocky * smoothstep(0.04, 0.12, slope + 0.05 * n(q * 0.3))));
+	if (slope > 0.28 || (rocky > 0.0 && slope > 0.0)) {
+		vec3 rock = vec3(0.47, 0.45, 0.42) * (0.8 + 0.4 * fbm(q * 0.25 + wp.y * 0.1));
+		rock = mix(rock, rock * vec3(0.92, 0.96, 1.04), cold);
+		c = mix(c, rock, max(smoothstep(0.28, 0.5, slope), rocky * smoothstep(0.04, 0.12, slope + 0.05 * n(q * 0.3))));
+	}
 	// The shore: wide sand beaches along some stretches of coast (coast_sand), a narrow strip of shingle elsewhere,
 	// grey in the north. The sea wets it up to where the tide stands now, the falling tide leaves it damp below high
 	// water, and a dark line of wrack marks high water on the sand.
@@ -351,14 +380,16 @@ void fragment() {
 	float road = 0.0;
 	if (land_on > 0.5) {
 		road = smoothstep(0.2, 0.6, lm.r + 0.25 * (n(q * 0.7) - 0.5));
-		vec3 dirt = vec3(0.52, 0.43, 0.30) * (0.86 + 0.22 * fbm(q * 0.9)) * (0.92 + 0.12 * n(q * 3.0));
-		dirt = mix(dirt, vec3(0.47, 0.44, 0.39) * (0.86 + 0.22 * fbm(q * 0.9)), cold * 0.6);
-		vec2 cq = q * vec2(1.25, 1.6);
-		cq.x += 0.5 * floor(cq.y);
-		vec2 cf = abs(fract(cq) - 0.5);
-		float stone = smoothstep(0.5, 0.38, max(cf.x, cf.y));
-		vec3 cob = mix(vec3(0.27, 0.26, 0.24), vec3(0.55, 0.53, 0.49) * (0.8 + 0.35 * h(floor(cq))), stone);
-		c = mix(c, mix(dirt, cob, smoothstep(0.4, 0.6, lm.g)), road);
+		if (road > 0.0) {
+			vec3 dirt = vec3(0.52, 0.43, 0.30) * (0.86 + 0.22 * fbm(q * 0.9)) * (0.92 + 0.12 * n(q * 3.0));
+			dirt = mix(dirt, vec3(0.47, 0.44, 0.39) * (0.86 + 0.22 * fbm(q * 0.9)), cold * 0.6);
+			vec2 cq = q * vec2(1.25, 1.6);
+			cq.x += 0.5 * floor(cq.y);
+			vec2 cf = abs(fract(cq) - 0.5);
+			float stone = smoothstep(0.5, 0.38, max(cf.x, cf.y));
+			vec3 cob = mix(vec3(0.27, 0.26, 0.24), vec3(0.55, 0.53, 0.49) * (0.8 + 0.35 * h(floor(cq))), stone);
+			c = mix(c, mix(dirt, cob, smoothstep(0.4, 0.6, lm.g)), road);
+		}
 	}
 	// Snow on high ground, coming down far lower in the north, and lying in drifts on the level up there.
 	float snow_line = mix(30.0, 18.0, cold) * world_relief;
@@ -366,12 +397,16 @@ void fragment() {
 	// Weather that lies: snow on the level ground (roads trodden through), then rain darkening everything and
 	// shining on the roads, with puddles in the ruts and hollows that outlast it.
 	float lvl = smoothstep(0.75, 0.95, wn.y);
-	float drifts = smoothstep(0.85, 1.0, cold) * smoothstep(0.6, 0.72, fbm(q / 14.0 + 2.0)) * 0.6;
-	float sn = lvl * max(smoothstep(0.15, 0.5, world_snow * 1.2 + 0.4 * (fbm(q * 0.35) - 0.5)), drifts) * (1.0 - 0.5 * road);
-	c = mix(c, vec3(0.9, 0.92, 0.96) * (0.95 + 0.05 * n(q * 2.0)), sn);
+	float sn = 0.0;
+	if (lvl > 0.0 && (cold > 0.85 || world_snow > 0.0)) {
+		float drifts = cold > 0.85 ? smoothstep(0.85, 1.0, cold) * smoothstep(0.6, 0.72, fbm(q / 14.0 + 2.0)) * 0.6 : 0.0;
+		float lying = world_snow > 0.0 ? smoothstep(0.15, 0.5, world_snow * 1.2 + 0.4 * (fbm(q * 0.35) - 0.5)) : 0.0;
+		sn = lvl * max(lying, drifts) * (1.0 - 0.5 * road);
+		c = mix(c, vec3(0.9, 0.92, 0.96) * (0.95 + 0.05 * n(q * 2.0)), sn);
+	}
 	float wk = world_wet * (1.0 - sn);
 	c *= 1.0 - 0.3 * wk * (0.6 + 0.4 * road);
-	float pud = world_puddles * (1.0 - sn) * lvl * smoothstep(0.6, 0.7, fbm(q / 2.6 + 3.1)) * (0.3 + 0.7 * road);
+	float pud = world_puddles > 0.0 ? world_puddles * (1.0 - sn) * lvl * smoothstep(0.6, 0.7, fbm(q / 2.6 + 3.1)) * (0.3 + 0.7 * road) : 0.0;
 	c = mix(c, c * 0.4 + vec3(0.02, 0.03, 0.045), pud);
 	// Clouds' shadows sweeping over the land with the wind (the same in the water shader).
 	if (world_clouds.x > 0.0) {
@@ -405,6 +440,7 @@ void fragment() {
 		m.set_shader_parameter("region_size", float(world.size))
 		if grass:
 			grass.set_regions(regions.maps[0], regions.maps[1], float(world.size))
+	m.set_shader_parameter("noise_tex", _noise_texture())
 	terrain_mat = m
 
 	# A flat sheet well below the hills fills the distance past the streamed terrain, inside the fog.
@@ -477,6 +513,19 @@ void fragment() {
 func _house_windows(b: Array, y: float, round_r := 0.0) -> Node3D:
 	var key := "%d,%d" % [roundi((float(b[0]) + float(b[2])) / 2.0), roundi((float(b[1]) + float(b[3])) / 2.0)]
 	var root := Node3D.new()
+	root.set_meta("house", [b, y, round_r]) # its windows, light and label are made when first lit (_fill_windows)
+	root.set_meta("key", key)
+	_windows[key] = root
+	_show_lit(root, key)
+	return root
+
+## The lit windows themselves: made the first time the house is lit, so the thousand houses of a town that are
+## dark cost a node each, not seven.
+func _fill_windows(root: Node3D) -> void:
+	var house: Array = root.get_meta("house")
+	var b: Array = house[0]
+	var y: float = house[1]
+	var round_r: float = house[2]
 	var glow := StandardMaterial3D.new()
 	glow.albedo_color = Color("ffcf7a")
 	glow.emission_enabled = true
@@ -519,15 +568,13 @@ func _house_windows(b: Array, y: float, round_r := 0.0) -> Node3D:
 	label.visibility_range_end = 14.0
 	label.name = "who"
 	root.add_child(label)
-	root.set_meta("key", key)
-	_windows[key] = root
-	_show_lit(root, key)
-	return root
 
 func _show_lit(root: Node3D, key: String) -> void:
 	var on := _lit.has(key)
 	root.visible = on
 	if on:
+		if root.get_child_count() == 0:
+			_fill_windows(root)
 		var who := String(_lit[key][0])
 		(root.get_node("who") as Label3D).text = ("The inn" + (": " + who + " within" if who != "" else "")) if bool(_lit[key][1]) else (who + " is home" if who != "" else "")
 
@@ -580,6 +627,19 @@ func remove_lights(owner) -> void:
 	super.remove_lights(owner)
 	if life:
 		life.chimneys.erase(owner)
+
+## 256 x 256 random values, the same every run: what the ground shader's noise is read from.
+var _noise_tex: ImageTexture
+func _noise_texture() -> ImageTexture:
+	if _noise_tex == null:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 20261204
+		var bytes := PackedByteArray()
+		bytes.resize(256 * 256)
+		for i in bytes.size():
+			bytes[i] = rng.randi() & 0xff
+		_noise_tex = ImageTexture.create_from_image(Image.create_from_data(256, 256, false, Image.FORMAT_R8, bytes))
+	return _noise_tex
 
 func ground_material() -> Material:
 	return terrain_mat
@@ -1867,7 +1927,22 @@ func entity_node(id: int, mine: bool, opts: Dictionary) -> Node3D:
 	return c
 
 func loot_node(item: Dictionary) -> Node3D:
-	return _gem_node(str(item.get("color", "#ffffff")), bool(item.get("rare", false)))
+	var n := _gem_node(str(item.get("color", "#ffffff")), bool(item.get("rare", false)))
+	# What it is, over the chest: the item's own picture (scripts/icons.gd), facing whoever looks.
+	var Icons := preload("res://scripts/icons.gd")
+	var t: Texture2D = Icons.of(String(item.get("item", "")))
+	if t != null:
+		var pic := Sprite3D.new()
+		pic.texture = t
+		pic.pixel_size = 0.0075
+		pic.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		pic.shaded = false
+		pic.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		pic.modulate = Icons.tint(Color(str(item.get("color", "#ffffff"))))
+		pic.position.y = 1.75
+		pic.visibility_range_end = 45.0
+		n.add_child(pic)
+	return n
 
 ## The server's weather: where the look should end up. _ease_weather takes it there over WEATHER_SECS.
 func apply_weather(w: Dictionary) -> void:
@@ -2292,6 +2367,8 @@ func _pal_tint(am: ArrayMesh, pal: int) -> void:
 		var src := am.surface_get_material(i)
 		if src is BaseMaterial3D and tints.has(src.resource_name):
 			var mk := "%s#%d" % [src.resource_name, pal]
+			if not _pal_mats.has(mk) and String(tints.get("name", "")) == "straw" and src.resource_name == "MI_RoundTiles":
+				_pal_mats[mk] = _thatch() # straw, not tiles painted yellow
 			if not _pal_mats.has(mk):
 				var t := (src as BaseMaterial3D).duplicate() as BaseMaterial3D
 				var tint = tints[src.resource_name]
@@ -2301,6 +2378,40 @@ func _pal_tint(am: ArrayMesh, pal: int) -> void:
 				t.albedo_color = (src as BaseMaterial3D).albedo_color * (tint as Color)
 				_pal_mats[mk] = t
 			am.surface_set_material(i, _pal_mats[mk])
+
+## Thatch: straw laid down the slope in courses, each lip shadowing the one below, gold where it is new and grey
+## where it has weathered, moss creeping in on the side away from the sun. Drawn from where the roof is in the
+## world, so it runs unbroken over a roof's pieces.
+var _thatch_mat: ShaderMaterial
+func _thatch() -> ShaderMaterial:
+	if _thatch_mat == null:
+		var sh := Shader.new()
+		sh.code = """shader_type spatial;
+varying vec3 wn;
+varying vec3 wp;
+float h(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float n(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h(i), h(i + vec2(1, 0)), u.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), u.x), u.y);
+}
+void vertex() { wn = normalize(MODEL_NORMAL_MATRIX * NORMAL); wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() {
+	vec3 across = normalize(vec3(wn.z, 0.0, -wn.x) + vec3(0.0001, 0.0, 0.0));
+	float u = dot(wp, across);                          // along the eave
+	float down = wp.y / max(0.4, length(wn.xz));        // down the slope
+	float strand = 0.55 * n(vec2(u * 11.0, down * 0.8)) + 0.45 * n(vec2(u * 27.0, down * 1.9));
+	float course = fract(down / 0.85 + 0.3 * n(vec2(u * 0.6, 3.0)));
+	vec3 c = mix(vec3(0.53, 0.47, 0.34), vec3(0.78, 0.65, 0.37), smoothstep(0.3, 0.7, n(vec2(u * 0.3, down * 0.25) + 7.0)));
+	c = mix(vec3(0.34, 0.28, 0.18), c, 0.5 + 0.5 * strand);
+	c *= mix(0.66, 1.0, smoothstep(0.0, 0.22, course));
+	c = mix(c, vec3(0.32, 0.39, 0.21), 0.4 * smoothstep(0.55, 0.8, n(wp.xz * 0.35 + 11.0)) * smoothstep(-0.1, 0.4, -wn.z));
+	ALBEDO = pow(c, vec3(2.2));
+	ROUGHNESS = 1.0;
+	SPECULAR = 0.05;
+}"""
+		_thatch_mat = ShaderMaterial.new()
+		_thatch_mat.shader = sh
+	return _thatch_mat
 
 ## Wash every texture the palettes wash on these pieces at once, on the worker threads (each is a decompress, a
 ## colour pass and mipmaps over a large image: seconds, one after another on the main thread).
@@ -3642,7 +3753,9 @@ func _keep(o: Dictionary, batch: Dictionary) -> Node3D:
 	var y1: float = b[3]
 	var hsh := absi(int(o.get("v", 0)))
 	# Storeys: towers and the castle stand tall, a curtain wall two high, a keep one or two.
-	var layers: int = {"tower": 3, "castle": 3, "wall": 2}.get(String(o.get("t", "keep")), 1 + hsh % 2)
+	var kind := String(o.get("t", "keep"))
+	var layers: int = {"tower": 4, "castle": 3, "wall": 2}.get(kind, 1 + hsh % 2)
+	var capped := kind == "tower"      # a tower ends in a slate cap, not a flat roof with stores on it
 	var top := 4.0 * layers
 	var node := Node3D.new()
 	node.position.y = float(o.get("y", 0.0))
@@ -3717,11 +3830,11 @@ func _keep(o: Dictionary, batch: Dictionary) -> Node3D:
 		"keg_decorated.gltf", "trunk_large_A.gltf", "barrel_large.gltf"]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hsh
-	for k in clampi(int((x1 - x0) * (y1 - y0) / 140.0), 1, 7):
+	for k in (0 if capped else clampi(int((x1 - x0) * (y1 - y0) / 140.0), 1, 7)):
 		var at := Vector3(rng.randf_range(x0 + 2.5, maxf(x0 + 2.6, x1 - 2.5)), top + 0.1, rng.randf_range(y0 + 2.5, maxf(y0 + 2.6, y1 - 2.5)))
 		put.call(stores[rng.randi() % stores.size()], Transform3D(Basis(Vector3.UP, rng.randf() * TAU), at))
 	# Standing torches at the roof's corners, twice life size so they read from the camera.
-	for c in [Vector3(x0 + 1.4, 0, y0 + 1.4), Vector3(x1 - 1.4, 0, y0 + 1.4), Vector3(x0 + 1.4, 0, y1 - 1.4), Vector3(x1 - 1.4, 0, y1 - 1.4)]:
+	for c in ([] if capped else [Vector3(x0 + 1.4, 0, y0 + 1.4), Vector3(x1 - 1.4, 0, y0 + 1.4), Vector3(x0 + 1.4, 0, y1 - 1.4), Vector3(x1 - 1.4, 0, y1 - 1.4)]):
 		put.call("torch_lit.gltf", Transform3D(Basis.from_scale(Vector3.ONE * 2.0), c + Vector3(0, top + 0.85, 0)))
 		_flame(node, c + Vector3(0, top + 0.85 + 1.5, 0), 0.22)
 	# Each wall torch gets a flame that blooms and a warm light (Forward+ handles many lights cheaply).
@@ -3741,7 +3854,73 @@ func _keep(o: Dictionary, batch: Dictionary) -> Node3D:
 	rm.roughness = 1.0
 	roof.material_override = rm
 	node.add_child(roof)
+	_battlements(node, x0, y0, x1, y1, top)
+	if capped:
+		# A slate cap set in from the battlements, and a pennant on its point.
+		var w := minf(x1 - x0, y1 - y0) - 1.6
+		var cap := MeshInstance3D.new()
+		var cone := CylinderMesh.new()
+		cone.top_radius = 0.0
+		cone.bottom_radius = w * 0.7071
+		cone.height = w * 0.85
+		cone.radial_segments = 4
+		cone.rings = 1
+		cap.mesh = cone
+		cap.rotation.y = PI / 4.0
+		cap.scale = Vector3((x1 - x0 - 1.6) / w, 1.0, (y1 - y0 - 1.6) / w)
+		cap.position = Vector3((x0 + x1) / 2.0, top + cone.height / 2.0, (y0 + y1) / 2.0)
+		var sm := StandardMaterial3D.new()
+		sm.albedo_color = Color("46505e")
+		sm.roughness = 0.9
+		cap.material_override = sm
+		_snowable(cap)
+		node.add_child(cap)
+		var pole := MeshInstance3D.new()
+		var pm := BoxMesh.new()
+		pm.size = Vector3(0.12, 3.2, 0.12)
+		pole.mesh = pm
+		pole.material_override = rm
+		pole.position = cap.position + Vector3(0, cone.height / 2.0 + 1.5, 0)
+		node.add_child(pole)
+		var flag := MeshInstance3D.new()
+		var fq := BoxMesh.new()
+		fq.size = Vector3(1.7, 0.9, 0.04)
+		flag.mesh = fq
+		var fl := StandardMaterial3D.new()
+		fl.albedo_color = [Color("2f7d4f"), Color("a8322d"), Color("c9a227"), Color("2e5a9a")][hsh % 4]
+		fl.cull_mode = BaseMaterial3D.CULL_DISABLED
+		flag.material_override = fl
+		flag.position = pole.position + Vector3(0.9, 1.1, 0)
+		node.add_child(flag)
 	return node
+
+## A parapet round a keep's, a tower's or a wall's top: a low wall with merlons standing on it, in the walls' stone.
+var _merlon: BoxMesh
+var _merlon_mat: StandardMaterial3D
+func _battlements(node: Node3D, x0: float, y0: float, x1: float, y1: float, top: float) -> void:
+	if _merlon == null:
+		_merlon = BoxMesh.new()
+		_merlon.size = Vector3.ONE
+		_merlon_mat = StandardMaterial3D.new()
+		_merlon_mat.albedo_color = Color("6b7079")
+		_merlon_mat.roughness = 1.0
+		_merlon.material = _merlon_mat
+	var xf := []
+	for side in [[Vector3(x0, 0, y0), Vector3(1, 0, 0), x1 - x0], [Vector3(x0, 0, y1), Vector3(1, 0, 0), x1 - x0],
+			[Vector3(x0, 0, y0), Vector3(0, 0, 1), y1 - y0], [Vector3(x1, 0, y0), Vector3(0, 0, 1), y1 - y0]]:
+		var from: Vector3 = side[0]
+		var dir: Vector3 = side[1]
+		var length: float = side[2]
+		var along := Vector3(absf(dir.x), 0, absf(dir.z))
+		var across := Vector3(along.z, 0, along.x)
+		# The low wall, the whole side long.
+		xf.append(Transform3D(Basis.from_scale(along * (length + 0.7) + across * 0.7 + Vector3(0, 0.7, 0)), from + dir * (length / 2.0) + Vector3(0, top + 0.35, 0)))
+		var count := maxi(2, int(round(length / 2.2)))
+		for i in count:
+			var at := from + dir * (length * (i + 0.5) / count) + Vector3(0, top + 0.7 + 0.5, 0)
+			xf.append(Transform3D(Basis.from_scale(along * (length / count * 0.55) + across * 0.7 + Vector3(0, 1.0, 0)), at))
+	var mmi := _multi_of(_merlon, xf)
+	node.add_child(mmi)
 
 ## Add a builder's pieces to its chunk's shared batch, lifting them by the building's base height.
 func _batch(batch: Dictionary, path: String, xforms: Array, lift: float) -> void:

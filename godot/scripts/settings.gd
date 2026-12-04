@@ -6,8 +6,8 @@ signal changed(s: Dictionary)
 
 const HUD := preload("res://scripts/hud.gd")
 const SAVED := "user://settings.cfg"
-const DEFAULTS := {"music": 0.8, "ambience": 0.8, "effects": 0.9, "graphics": 2, "fullscreen": true}
-const GRAPHICS := ["Low", "Medium", "High"]
+const DEFAULTS := {"music": 0.8, "ambience": 0.8, "effects": 0.9, "graphics": 3, "fullscreen": true, "auto_offered": false}
+const GRAPHICS := ["Low", "Medium", "High", "Automatic"]
 
 var panel := PanelContainer.new()
 var values := DEFAULTS.duplicate()
@@ -76,7 +76,7 @@ func _ready() -> void:
 	fs.toggled.connect(func(on: bool): _store("fullscreen", on))
 	v.add_child(fs)
 	var hint := Label.new()
-	hint.text = "Low turns off shadows and smoothing and draws at a lower resolution, for slower machines. N still cycles sound on and off, F11 full screen."
+	hint.text = "Automatic draws at as high a resolution as keeps the game smooth on this machine. Low turns off shadows and smoothing and draws at a lower resolution, for slower machines. N still cycles sound on and off, F11 full screen."
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.custom_minimum_size = Vector2(380, 0)
 	hint.add_theme_font_size_override("font_size", 12)
@@ -95,6 +95,10 @@ func load_saved() -> void:
 	cfg.load(SAVED)
 	for k in DEFAULTS:
 		values[k] = cfg.get_value("settings", k, DEFAULTS[k])
+	# Automatic came after these were first saved: everyone starts on it once, and keeps whatever they pick after.
+	if not bool(values["auto_offered"]):
+		values["graphics"] = 3
+		values["auto_offered"] = true
 
 func _store(key: String, v) -> void:
 	values[key] = v

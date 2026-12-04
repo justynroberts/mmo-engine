@@ -1,41 +1,30 @@
 extends RefCounted
-## Items' pictures: which of res://ui/items (scripts/make_item_icons.py, white on clear) an item gets, from the words
-## of its title, and the picture tinted with the item's own colour. A new item in the game file gets one with nothing
-## done here as long as its title says what it is ("... Sword", "... Draught"); else by what it does (a weapon, armour,
-## a trinket, a potion, a mount), else a bag.
+## Items' pictures: which of res://ui/items (scripts/make_item_icons.py, white on clear) an item gets, and the picture
+## tinted with the item's own colour. The game file's `icon` where it names one; else from the words of its title, so
+## a new item gets one with nothing done here as long as its title says what it is ("... Sword", "... Draught"); else
+## by what it does (a weapon, armour, a trinket, a potion, a mount), else a bag.
 
-## By item name, where the title's words would pick wrongly or say nothing.
-const NAMED := {
-	"fragarach": "sword_rune", "caladbolg": "sword_shining", "fiacail fhomhorach": "fang", "briocht fiaigh": "raven",
-	"lunula oir": "necklace", "slis lia fail": "crystal", "fainne an iarla": "armring", "brat na si": "cloak",
-	"claiomh cre-umha": "sword_old", "slat na si": "wand_fairy", "lorg na ndrui": "staff_crescent",
-	"luireach lann": "scale_mail", "scian chnamh": "knife_bone", "tua lochlannach": "axe_war", "caca meala": "cake",
-}
-## A word of the title (or its plural) -> the picture; the first that matches wins, so what a thing is comes before
-## what it is made of ("Iron Sword" is a sword, "Iron Bar" a bar).
-const WORDS := [
-	["seed", "seed"], ["greatsword", "sword_great"], ["sword", "sword"], ["blade", "sword"],
-	["greataxe", "axe_great"], ["hatchet", "hatchet"], ["axe", "axe"], ["staff", "staff"], ["wand", "wand"],
-	["dirk", "dagger"], ["dagger", "dagger"], ["knife", "knife"], ["crossbow", "crossbow"], ["bow", "bow"],
-	["shield", "shield"], ["helm", "helm"], ["helmet", "helm"], ["tunic", "tunic"], ["jerkin", "jerkin"], ["coat", "fur"],
-	["hauberk", "hauberk"], ["mail", "mail"], ["shirt", "tunic"], ["mantle", "cloak"], ["cloak", "cloak"], ["cape", "cloak"],
-	["boot", "boots"], ["glove", "gloves"], ["gauntlet", "gloves"], ["ring", "ring"], ["brooch", "brooch"], ["torc", "torc"],
-	["charm", "charm"], ["crown", "crown"], ["necklace", "necklace"], ["amulet", "necklace"], ["shard", "crystal"],
-	["crystal", "crystal"], ["gem", "gem"], ["bread", "bread"], ["loaf", "bread"], ["mead", "mead"], ["ale", "ale"],
-	["beer", "ale"], ["healing", "potion_health"], ["wisdom", "potion_magic"], ["elixir", "potion_round"],
-	["tonic", "potion_round"], ["draught", "potion"], ["potion", "potion"], ["penny", "coin"], ["piece", "coin_gold"],
-	["coin", "coin"], ["pelt", "pelt"], ["hide", "pelt"], ["pony", "horse"], ["horse", "horse"], ["warhorse", "horse"],
-	["wheat", "wheat"], ["oat", "oats"], ["carrot", "carrot"], ["cabbage", "cabbage"], ["porridge", "bowl"], ["stew", "stew"],
-	["dye", "dye"], ["purple", "dye"], ["stool", "stool"], ["table", "table"], ["chest", "chest"], ["barrel", "barrel"],
-	["candle", "candles"], ["banner", "banner"], ["keg", "keg"], ["ore", "ore"], ["bar", "bar"], ["charcoal", "coal"],
-	["coal", "coal"], ["timber", "timber"], ["log", "timber"], ["wood", "timber"], ["plank", "planks"], ["brick", "bricks"],
-	["branch", "branch"], ["wool", "wool"], ["scale", "scale"], ["bone", "bone"], ["feather", "feather"], ["horn", "horn"],
-	["silk", "silk"], ["herb", "herbs"], ["heart", "heart"], ["tooth", "tooth"], ["roast", "roast"], ["meat", "meat"],
-	["salmon", "fish"], ["trout", "fish"], ["fish", "fish"], ["cheese", "cheese"], ["butter", "butter"], ["milk", "milk"],
-	["egg", "egg"], ["cake", "cake"], ["honey", "honey"], ["blackberry", "berries"], ["berry", "berries"],
-	["hazelnut", "nuts"], ["nut", "nuts"], ["apple", "apple"], ["mushroom", "mushroom"], ["key", "key"], ["scroll", "scroll"],
-	["book", "book"], ["torch", "torch"], ["hammer", "hammer"], ["pick", "pick"], ["pickaxe", "pick"], ["stone", "stone"],
-]
+## The rules, from res://ui/items/rules.json (the console's ui/src/itemIcons.ts reads the same file, copied by
+## scripts/make_item_icons.py): "named", by item name, where the title's words would pick wrongly or say nothing; and
+## "words", [a word of the title (or its plural), the picture], the first that matches wins, so what a thing is comes
+## before what it is made of ("Iron Sword" is a sword, "Iron Bar" a bar).
+const RULES := "res://ui/items/rules.json"
+static var _named := {}
+static var _words := []
+static var _loaded := false
+
+static func _rules() -> void:
+	if _loaded:
+		return
+	_loaded = true
+	var got = JSON.parse_string(FileAccess.get_file_as_string(RULES))
+	if not (got is Dictionary):
+		push_error("icons: %s is missing or not JSON" % RULES)
+		return
+	if got.get("named") is Dictionary:
+		_named = got["named"]
+	if got.get("words") is Array:
+		_words = got["words"]
 
 ## The colour of each rarity above common: a slot's edge.
 const RARITY := {"uncommon": Color("5fbf5a"), "rare": Color("4f9bea"), "epic": Color("b072e8"), "legendary": Color("f0a030")}
@@ -59,9 +48,14 @@ static func edge(item: String, plain: Color) -> Color:
 	return _rare.get(item, plain)
 
 static func _pick(it: Dictionary) -> String:
+	_rules()
 	var name := String(it["name"])
-	if NAMED.has(name):
-		return NAMED[name]
+	# The game file's own choice, where there is such a picture.
+	var asked := String(it.get("icon", ""))
+	if asked.is_valid_filename() and ResourceLoader.exists("res://ui/items/%s.png" % asked):
+		return asked
+	if _named.has(name):
+		return String(_named[name])
 	var words := []
 	for w in String(it.get("title", name)).to_lower().replace("-", " ").replace(",", " ").split(" ", false):
 		w = w.trim_suffix("'s")
@@ -70,9 +64,9 @@ static func _pick(it: Dictionary) -> String:
 			words.append(w.trim_suffix("ies") + "y")
 		elif w.ends_with("s"):
 			words.append(w.trim_suffix("s"))
-	for rule in WORDS:
-		if rule[0] in words:
-			return rule[1]
+	for rule in _words:
+		if rule is Array and rule.size() == 2 and String(rule[0]) in words:
+			return String(rule[1])
 	if it.get("equip") is Dictionary:
 		return ["sword", "tunic", "ring"][clampi(int(it["equip"].get("slot", 0)), 0, 2)]
 	if it.get("potion") is Dictionary:

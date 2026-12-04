@@ -2,6 +2,8 @@ import { Footprints, Pause, PersonSimpleRun, Target } from '@phosphor-icons/reac
 import { Copy, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { CLASS_LOOKS, FX, GEAR_SLOTS, MATERIALS, RULE_DEFAULTS, type ActionFile, type Archetype, type AttrFile, type Behaviour, type ClassFile, type Emote, type GameFile, type LevelReward, type PlotRules, type GearSlot, type HoldKind, type ItemDef, type QuestFile, type QuestStep, type Rules } from '../api'
+import ItemIcon from '../ItemIcon'
+import { autoIcon, ICON_STEMS, itemIcon } from '../itemIcons'
 import { MAX_ITEMS, newItem, removeArch, removeItem, renameArch, renameItem } from '../directorEdit'
 import {
   addFromTemplate,
@@ -581,12 +583,51 @@ function StarterKit({ game, setGame }: Edit) {
   )
 }
 
+/** An item's picture in its colour: press it to choose another. */
+function IconField({ item, open, onToggle }: { item: ItemDef; open: boolean; onToggle: () => void }) {
+  const stem = itemIcon(item)
+  const how = item.icon && stem === item.icon ? stem : `automatic (${stem})`
+  return (
+    <div className="block">
+      <span className="lbl block">Icon</span>
+      <button type="button" className="block cursor-pointer bg-transparent border-0 p-0" aria-expanded={open} aria-label={`Icon of ${item.name}: ${how}. Choose another`} title={`Icon: ${how}`} onClick={onToggle}>
+        <ItemIcon stem={stem} color={item.color} size={24} />
+      </button>
+    </div>
+  )
+}
+
+/** Every picture, in the item's colour, and "automatic": the one its title and what it does would get. */
+function IconPicker({ item, onPick }: { item: ItemDef; onPick: (icon: string | undefined) => void }) {
+  const auto = autoIcon(item)
+  const chosen = item.icon && ICON_STEMS.includes(item.icon) ? item.icon : undefined
+  const cell = (on: boolean) => `cursor-pointer bg-transparent p-px border rounded-sm ${on ? 'border-accent' : 'border-transparent hover:border-fg-3'}`
+  return (
+    <div className="pt-2" role="group" aria-label={`Icon of ${item.name}`}>
+      <button type="button" className="btn" aria-pressed={!chosen} onClick={() => onPick(undefined)}>
+        <ItemIcon stem={auto} color={item.color} size={20} />
+        Automatic: {auto}
+      </button>
+      {item.icon && !chosen && <p className="text-fg-3 pt-1">This item names a picture there is none of ({item.icon}), so it shows the automatic one.</p>}
+      <div className="flex flex-wrap gap-px pt-2">
+        {ICON_STEMS.map((stem) => (
+          <button key={stem} type="button" className={cell(stem === chosen)} aria-pressed={stem === chosen} aria-label={stem} title={stem} onClick={() => onPick(stem)}>
+            <ItemIcon stem={stem} color={item.color} size={28} />
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 export function ItemsEditor({ game, setGame }: Edit) {
   const items = game.items ?? []
   const attrNames = game.attrs.map((a) => ({ value: a.name, label: a.name }))
   const first = game.attrs[0]?.name ?? ''
   const patch = (i: number, p: Partial<ItemDef>) => setGame({ ...game, items: items.map((a, k) => (k === i ? { ...a, ...p } : a)) })
   const dup = (name: string, i: number) => items.some((a, k) => k !== i && a.name === name)
+  // The item whose pictures are laid out to choose from (one at a time).
+  const [picking, setPicking] = useState<number | null>(null)
   return (
     <div>
       <StarterKit game={game} setGame={setGame} />
@@ -594,6 +635,7 @@ export function ItemsEditor({ game, setGame }: Edit) {
       {items.map((it, i) => (
         <Strip key={i}>
           <div className="flex items-end gap-2">
+            <IconField item={it} open={picking === i} onToggle={() => setPicking(picking === i ? null : i)} />
             <label className="block">
               <span className="lbl block">Colour</span>
               <input
@@ -610,6 +652,15 @@ export function ItemsEditor({ game, setGame }: Edit) {
               <Trash2 size={16} strokeWidth={1.5} aria-hidden />
             </IconButton>
           </div>
+          {picking === i && (
+            <IconPicker
+              item={it}
+              onPick={(icon) => {
+                patch(i, { icon })
+                setPicking(null)
+              }}
+            />
+          )}
           <div className="grid grid-cols-3 gap-x-2 pt-2 items-end">
             <NumField label="Stack size" value={it.stack_max} onCommit={(n) => patch(i, { stack_max: Math.max(1, Math.min(99, Math.round(n))) })} />
             <div className="col-span-2 pb-1">

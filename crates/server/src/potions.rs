@@ -137,7 +137,7 @@ mod tests {
     use proto::world::World;
 
     fn potion(name: &str, p: PotionFile) -> ItemDef {
-        ItemDef { name: name.into(), color: "#aa3366".into(), stack_max: 5, uses: vec![], consume: true, value: 0, equip: None, mount: 0.0, rarity: Default::default(), title: String::new(), block: None, dye: None, furniture: None, look: None, potion: Some(p) }
+        ItemDef { name: name.into(), color: "#aa3366".into(), stack_max: 5, uses: vec![], consume: true, value: 0, equip: None, mount: 0.0, rarity: Default::default(), title: String::new(), block: None, dye: None, furniture: None, look: None, potion: Some(p), icon: None }
     }
 
     #[test]

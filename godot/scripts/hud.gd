@@ -518,6 +518,11 @@ func _ready() -> void:
 				c.add_theme_color_override("font_color", TEXT if j == 0 else MUTED)
 				g.add_child(c)
 		hv.add_child(g)
+	var thanks := Label.new()
+	thanks.text = "Item and spell pictures from game-icons.net by Lorc, Delapouite and others (CC BY 3.0)."
+	thanks.add_theme_font_size_override("font_size", 11)
+	thanks.add_theme_color_override("font_color", MUTED)
+	hv.add_child(thanks)
 	var close := Label.new()
 	close.text = "F1 to close"
 	close.add_theme_font_size_override("font_size", 12)

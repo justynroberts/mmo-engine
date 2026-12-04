@@ -30,17 +30,28 @@ first.
 6. **Windows client is unsigned**, so Windows warns before running it.
 
 ### Server and performance
-8. **Towns are still heavy.** After the small-piece cut a city view is 3 million triangles. A brick corner piece
-   is 3,100 triangles and stands 3,600 times, a roof 4,480, a log stack 3,576. Swapping in the import's reduced
-   meshes by hand drew more, not fewer (2.9 million became 6.2), so either the engine already reduces multimeshes or
-   that test was wrong: settle which, then either merge a far cell's houses into one plain mesh or bake impostors.
-   Measure frame rate with nothing else running (the 30 fps was with a second client and a VM up); in those runs
-   the frame was held by 40-60 ms of `process` time of which the profiled parts were 10, so look there first.
-7. **Load test from a cloud machine.** The home link loses snapshots past ~1,000 bots; the live server's ceiling
-   with 4 lanes is unmeasured past 2,000. Costs a cloud machine for an hour: ask first.
+8. **Towns hold the frame at about 38 fps on an M1.** With the screen's cost dealt with (below), what is left in
+   Áth Cliath is geometry: about 23 ms a frame with shadows off, 6 more for the sun's shadow pass. The engine already
+   draws a far cell's pieces plainer, but by the cell (128 units), so the cell we stand in is whole: a brick corner
+   piece is 3,100 triangles and stands 3,600 times. Batch by quarter cells near us, or give the kit's heaviest
+   pieces (corners, round-tile roofs, log stacks) plainer meshes of their own.
 
 ## Done
 
+- **2026-12-04 Smooth on a laptop, and the rest of the list.** Full screen on an M1's Retina display the city ran
+  at 9 frames a second. Measured from one character standing still (`--identity`, `--perf`): shadows, effects and
+  detail made no difference, half the resolution trebled it, so it was the cost of each pixel, and over half of
+  that was the ground shader working out a hundred and more noise values a pixel. Its noise is now read from a
+  texture and each part (a region, the cold north, fields, rock, roads, snow, puddles) is skipped where it adds
+  nothing: 10 to 16 at full resolution. Graphics has an Automatic level, now the default (`main.gd` `_govern`):
+  the 3D view is drawn at as much of the screen as keeps the frame rate up, and once stepped down the sun's shadow
+  reaches half as far in two bands; the same view settles at 36-38. (`--perf`'s triangle count counts a multimesh's
+  piece once, so the numbers in the entry below are low, and the engine does draw far cells plainer already.) A
+  house's lit windows, light and label are made when first lit, not for every dark house (7,500 fewer nodes in the
+  city). Dublin's castle has battlements and its towers stand a storey higher under slate caps with pennants;
+  thatch is straw in courses (a shader), not tiles tinted yellow; loot on the ground carries its item's picture;
+  an item may name its picture in the game file (`icon`, set in the console, which shows the pictures too, as
+  does the browser bag); the pictures are credited on the F1 panel.
 - **2026-12-03 Pictures for things, a lighter town, ground with a grain.** Items were coloured squares with half a
   word on them: each now has a picture (`godot/ui/items`, 123 from game-icons.net, CC BY, `scripts/make_item_icons.py`)
   picked from the words of its title (`godot/scripts/icons.gd`; a new item gets one with nothing done), tinted its own

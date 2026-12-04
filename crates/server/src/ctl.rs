@@ -507,6 +507,8 @@ pub fn play_info(sim: &Sim, hs: &Handshake) -> String {
             // A potion: how long it lasts and what it gives while it does.
             if let Some(p) = &i.potion { v["potion"] = json!({"secs": p.secs, "might": p.might, "toughness": p.toughness, "speed": p.speed}); }
             if !i.rarity.is_common() { v["rarity"] = json!(i.rarity.title()); }
+            // The picture the game file asks for; absent, a client picks its own.
+            if let Some(icon) = &i.icon { v["icon"] = json!(icon); }
             // A block of this material (by number): building one uses one up.
             if let Some(k) = i.block { v["block"] = json!(k); }
             v

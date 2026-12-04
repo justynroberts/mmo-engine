@@ -1352,6 +1352,10 @@ pub struct ItemDef {
     /// (`potions.rs`); one potion's effect at a time of each kind, and `rules.potion_cooldown_secs` between drinks.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub potion: Option<PotionFile>,
+    /// Its picture, by a client's own name for one (the Godot client's `ui/items/<icon>.png`): lower-case letters,
+    /// digits and "_", at most 32. Absent, clients pick one from the title and what the item does. Not in the hash.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
 }
 
 /// What a potion leaves on its drinker for `secs`: harder blows (`might`) and lighter wounds (`toughness`), shares as
@@ -1540,6 +1544,8 @@ pub struct ItemRt {
     pub potion: Option<PotionRt>,
     /// `ItemDef::title`, empty when it has none (`shown`).
     pub title: String,
+    /// `ItemDef::icon`: the picture asked for, for `/play/info`.
+    pub icon: Option<String>,
 }
 
 impl ItemRt {
@@ -2023,7 +2029,7 @@ pub fn is_hex_colour(s: &str) -> bool {
 }
 
 fn item(name: &str, color: &str, stack_max: u8, uses: &[(&str, f32)]) -> ItemDef {
-    ItemDef { name: name.into(), color: color.into(), stack_max, uses: uses.iter().map(|&(a, d)| UseEffect { attr: a.into(), delta: d }).collect(), consume: true, value: 0, equip: None, mount: 0.0, rarity: Default::default(), title: String::new(), block: None, dye: None, furniture: None, look: None, potion: None }
+    ItemDef { name: name.into(), color: color.into(), stack_max, uses: uses.iter().map(|&(a, d)| UseEffect { attr: a.into(), delta: d }).collect(), consume: true, value: 0, equip: None, mount: 0.0, rarity: Default::default(), title: String::new(), block: None, dye: None, furniture: None, look: None, potion: None, icon: None }
 }
 
 /// What the sample bots leave behind.
@@ -2521,6 +2527,9 @@ impl GameFile {
             if it.title.len() > 32 || it.title.trim() != it.title {
                 return Err(format!("{ctx}: a title is at most 32 characters, no leading or trailing spaces"));
             }
+            if it.icon.as_deref().is_some_and(|i| i.is_empty() || i.len() > 32 || !i.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')) {
+                return Err(format!("{ctx}: an icon is a picture's name: lower-case letters, digits and _, at most 32"));
+            }
             if it.name.trim().is_empty() || it.name.len() > 32 || it.name.trim() != it.name || !item_names.insert(it.name.clone()) {
                 return Err(format!("item names must be unique, 1..32 characters, no edge spaces ('{}')", it.name));
             }
@@ -2608,6 +2617,7 @@ impl GameFile {
                 furniture: it.furniture.clone(),
                 look: it.look.clone(),
                 potion,
+                icon: it.icon.clone(),
             });
         }
         let mut seen = HashSet::new();
@@ -3527,8 +3537,20 @@ mod tests {
         .unwrap();
         assert!(old.build().is_ok());
         let mut more = ok.clone();
-        more.items.push(ItemDef { name: "gadget".into(), color: "#999999".into(), stack_max: 9, uses: vec![], consume: true, value: 0, equip: None, mount: 0.0, rarity: Default::default(), title: String::new(), block: None, dye: None, furniture: None, look: None, potion: None });
+        more.items.push(ItemDef { name: "gadget".into(), color: "#999999".into(), stack_max: 9, uses: vec![], consume: true, value: 0, equip: None, mount: 0.0, rarity: Default::default(), title: String::new(), block: None, dye: None, furniture: None, look: None, potion: None, icon: None });
         assert_eq!(ok.build().unwrap().defs.content_hash(), more.build().unwrap().defs.content_hash());
+        // An item's picture: kept through the file, given to the built item, not in the hash, and only a plain name.
+        assert!(!more.to_json().contains("\"icon\""), "no icon is left out of the file");
+        more.items.last_mut().unwrap().icon = Some("sword_rune".into());
+        let back = GameFile::from_json(&more.to_json()).unwrap();
+        assert_eq!(back.items.last().unwrap().icon.as_deref(), Some("sword_rune"));
+        let built = back.build().unwrap();
+        assert_eq!(built.items.last().unwrap().icon.as_deref(), Some("sword_rune"));
+        assert_eq!(ok.build().unwrap().defs.content_hash(), built.defs.content_hash());
+        for bad in ["", "../x", "Sword", "a b", &"x".repeat(33)] {
+            more.items.last_mut().unwrap().icon = Some(bad.into());
+            assert!(more.build().is_err(), "icon {bad:?} is refused");
+        }
         g.items.clear();
         assert!(g.build().is_err(), "drops of items that no longer exist are caught");
     }

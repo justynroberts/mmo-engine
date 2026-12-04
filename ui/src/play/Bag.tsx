@@ -1,4 +1,6 @@
 import { useEffect, useState, type MutableRefObject } from 'react'
+import ItemIcon from '../ItemIcon'
+import { itemIcon } from '../itemIcons'
 import type { GameClient } from './client'
 import { ACT_DROP, ACT_PICKUP, ACT_USE, BAG_SLOTS, PICKUP_RANGE, type Shared } from './shared'
 
@@ -12,8 +14,8 @@ interface Props {
 }
 
 interface View {
-  slots: { name: string; color: string; count: number; usable: boolean }[]
-  near: { name: string; color: string; count: number } | null
+  slots: { name: string; color: string; count: number; usable: boolean; icon: string }[]
+  near: { name: string; color: string; count: number; icon: string } | null
 }
 
 /** Your eight slots, and a prompt when something you can pick up is within reach. */
@@ -25,7 +27,7 @@ export default function Bag({ client, shared, onAct, dropArmed }: Props) {
       const slots = Array.from({ length: BAG_SLOTS }, (_, i) => {
         const s = client.bag[i]
         const it = s && s.item >= 0 ? items[s.item] : undefined
-        return it && s ? { name: it.name, color: it.color, count: s.count, usable: it.usable } : { name: '', color: '', count: 0, usable: false }
+        return it && s ? { name: it.name, color: it.color, count: s.count, usable: it.usable, icon: itemIcon(it) } : { name: '', color: '', count: 0, usable: false, icon: '' }
       })
       const me = client.last.self
       let near: View['near'] = null
@@ -37,7 +39,7 @@ export default function Bag({ client, shared, onAct, dropArmed }: Props) {
           const it = items[g.item]
           if (d <= best && it) {
             best = d
-            near = { name: it.name, color: it.color, count: g.count }
+            near = { name: it.name, color: it.color, count: g.count, icon: itemIcon(it) }
           }
         }
       }
@@ -60,7 +62,7 @@ export default function Bag({ client, shared, onAct, dropArmed }: Props) {
           }}
           aria-label={`Pick up ${v.near.count} ${v.near.name} (E)`}
         >
-          <Gem color={v.near.color} />
+          <ItemIcon stem={v.near.icon} color={v.near.color} size={16} bare />
           pick up {v.near.name}
           {v.near.count > 1 ? ` ×${v.near.count}` : ''}
           <span className="hud-dim">E</span>
@@ -84,7 +86,7 @@ export default function Bag({ client, shared, onAct, dropArmed }: Props) {
               <span className="absolute left-1 top-0.5 text-[9px] hud-dim leading-none" aria-hidden>
                 {i + 1}
               </span>
-              {s.count > 0 && <Gem color={s.color} big />}
+              {s.count > 0 && <ItemIcon stem={s.icon} color={s.color} size={26} bare />}
               {s.count > 1 && (
                 <span className="absolute right-1 bottom-0.5 text-[10px] leading-none" aria-hidden>
                   {s.count}
@@ -109,10 +111,4 @@ export default function Bag({ client, shared, onAct, dropArmed }: Props) {
       </ul>
     </div>
   )
-}
-
-/** A small lit diamond in an item's colour. */
-function Gem({ color, big = false }: { color: string; big?: boolean }) {
-  const s = big ? 14 : 10
-  return <span aria-hidden className="inline-block rotate-45" style={{ width: s, height: s, background: color, boxShadow: `0 0 ${big ? 10 : 6}px ${color}` }} />
 }

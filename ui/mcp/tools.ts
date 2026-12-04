@@ -55,6 +55,7 @@ import {
 } from '../src/gameEdit'
 import { defaultRecipe } from '../src/world'
 import apiTypes from '../src/api.ts?raw'
+import { ICON_STEMS } from '../src/itemIcons'
 
 /** How a tool reaches the server: one admin API request, its status and parsed body. */
 export interface Ctx {
@@ -341,6 +342,7 @@ export const TRADE_NOTE = [
   'An item with equip: { slot: "weapon" | "armour" | "trinket", might 0..2, toughness 0..2, level (optional: the level a player needs to wear it) } is worn, not used up: using it puts it on in its slot, adding might (blows and heals land that share harder) and toughness (harm divided by 1 + that share), like levels do.',
   'An item with mount 0..4 is a mount: using it rides (or gets down), adding that to the "speed" attribute (define speed replicated so it shows); any harm, or using an action, gets the rider down.',
   'An item with potion {secs, might?, toughness?, speed?, every?} is a potion: drinking it (its uses at once) leaves that on the drinker for secs (might and toughness shares 0..2 as gear, speed 0..4 added to the speed attribute, every = attribute changes each second); rules.potion_cooldown_secs between drinks; the same potion again starts afresh, different ones add up, a fall ends them.',
+  `An item's icon (optional) is its picture in every client, one of: ${ICON_STEMS.filter((s) => !/^(fx|act)_/.test(s)).join(', ')}. Leave it out and clients pick one from the words of the title ("Iron Sword" a sword, "Wheat Seed" a seed), else from what the item does (weapon, armour, trinket, potion, mount), else a bag; set it only where that would be wrong.`,
   'Leave value, equip and mount out for none. Renaming an item renames it in shops and the currency; removing one drops it from shops and clears the currency if it was the money.',
   'A boss\'s drops and loot table are rolled for each player credited with it, into their own bag, once a week per boss per character. Chat commands players type (server-side, no setup): /w Name text whispers, /r replies to the last whisper, /who lists who is on, /invite Name asks someone into your party, /accept and /decline answer, /leave leaves it, /p text talks to the party, /party lists it, /raid makes it a raid of up to rules.raid_size. A party shares experience and quest kill credit.',
 ].join(' ')

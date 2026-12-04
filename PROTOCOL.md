@@ -286,7 +286,8 @@ Factions, classes, loot tables, crafting, farming, land, guilds and dungeons (`p
 wire but the CROWD message and chat channel 8 (guild): players reach them with "/" chat commands (`/faction`, `/class`,
 `/claim`, `/unclaim`, `/plot`, `/guild ...`, `/g`, `/craft`, `/recipes`) and the server answers on channel 0 from 0.
 `/play/info` lists them under `realm` (factions with colours and standing rules, recipes, crops, plots, dungeons; classes, with their spells, stay under `classes`)
-and items carry `rarity` when it is not common. Block materials 14 (soil), 15 (a crop growing) and 16 (a ripe one) go
+and items carry `rarity` when it is not common, and `icon` (a picture's name: lower-case letters, digits and `_`) when the
+game file names one; a client with no such picture, or given none, picks its own. Block materials 14 (soil), 15 (a crop growing) and 16 (a ripe one) go
 in block text as `e`, `f` and `g`; `build.kinds` is 15, the materials a player can build (crops come from seeds), and
 `build.soil`, `build.sprout`, `build.ripe` name the farming ones. A game with replicated attributes named `faction`
 and `class` gets each player's (index + 1, 0 for none) in every snapshot, kept by the server. Private progress and

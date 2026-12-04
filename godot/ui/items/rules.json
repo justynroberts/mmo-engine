@@ -1,0 +1,41 @@
+{
+  "named": {
+    "fragarach": "sword_rune",
+    "caladbolg": "sword_shining",
+    "fiacail fhomhorach": "fang",
+    "briocht fiaigh": "raven",
+    "lunula oir": "necklace",
+    "slis lia fail": "crystal",
+    "fainne an iarla": "armring",
+    "brat na si": "cloak",
+    "claiomh cre-umha": "sword_old",
+    "slat na si": "wand_fairy",
+    "lorg na ndrui": "staff_crescent",
+    "luireach lann": "scale_mail",
+    "scian chnamh": "knife_bone",
+    "tua lochlannach": "axe_war",
+    "caca meala": "cake"
+  },
+  "words": [
+    ["seed", "seed"], ["greatsword", "sword_great"], ["sword", "sword"], ["blade", "sword"], ["greataxe", "axe_great"], ["hatchet", "hatchet"],
+    ["axe", "axe"], ["staff", "staff"], ["wand", "wand"], ["dirk", "dagger"], ["dagger", "dagger"], ["knife", "knife"],
+    ["crossbow", "crossbow"], ["bow", "bow"], ["shield", "shield"], ["helm", "helm"], ["helmet", "helm"], ["tunic", "tunic"],
+    ["jerkin", "jerkin"], ["coat", "fur"], ["hauberk", "hauberk"], ["mail", "mail"], ["shirt", "tunic"], ["mantle", "cloak"],
+    ["cloak", "cloak"], ["cape", "cloak"], ["boot", "boots"], ["glove", "gloves"], ["gauntlet", "gloves"], ["ring", "ring"],
+    ["brooch", "brooch"], ["torc", "torc"], ["charm", "charm"], ["crown", "crown"], ["necklace", "necklace"], ["amulet", "necklace"],
+    ["shard", "crystal"], ["crystal", "crystal"], ["gem", "gem"], ["bread", "bread"], ["loaf", "bread"], ["mead", "mead"],
+    ["ale", "ale"], ["beer", "ale"], ["healing", "potion_health"], ["wisdom", "potion_magic"], ["elixir", "potion_round"], ["tonic", "potion_round"],
+    ["draught", "potion"], ["potion", "potion"], ["penny", "coin"], ["piece", "coin_gold"], ["coin", "coin"], ["pelt", "pelt"],
+    ["hide", "pelt"], ["pony", "horse"], ["horse", "horse"], ["warhorse", "horse"], ["wheat", "wheat"], ["oat", "oats"],
+    ["carrot", "carrot"], ["cabbage", "cabbage"], ["porridge", "bowl"], ["stew", "stew"], ["dye", "dye"], ["purple", "dye"],
+    ["stool", "stool"], ["table", "table"], ["chest", "chest"], ["barrel", "barrel"], ["candle", "candles"], ["banner", "banner"],
+    ["keg", "keg"], ["ore", "ore"], ["bar", "bar"], ["charcoal", "coal"], ["coal", "coal"], ["timber", "timber"],
+    ["log", "timber"], ["wood", "timber"], ["plank", "planks"], ["brick", "bricks"], ["branch", "branch"], ["wool", "wool"],
+    ["scale", "scale"], ["bone", "bone"], ["feather", "feather"], ["horn", "horn"], ["silk", "silk"], ["herb", "herbs"],
+    ["heart", "heart"], ["tooth", "tooth"], ["roast", "roast"], ["meat", "meat"], ["salmon", "fish"], ["trout", "fish"],
+    ["fish", "fish"], ["cheese", "cheese"], ["butter", "butter"], ["milk", "milk"], ["egg", "egg"], ["cake", "cake"],
+    ["honey", "honey"], ["blackberry", "berries"], ["berry", "berries"], ["hazelnut", "nuts"], ["nut", "nuts"], ["apple", "apple"],
+    ["mushroom", "mushroom"], ["key", "key"], ["scroll", "scroll"], ["book", "book"], ["torch", "torch"], ["hammer", "hammer"],
+    ["pick", "pick"], ["pickaxe", "pick"], ["stone", "stone"]
+  ]
+}

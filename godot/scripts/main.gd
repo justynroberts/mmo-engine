@@ -1004,6 +1004,30 @@ func _perf_meshes() -> void:
 		row[1] += count
 		by[name] = row
 		total += tris * count
+	# What the nodes are, and which of them run every frame.
+	var kinds := {}
+	var busy := {}
+	stack = [get_tree().root]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		stack.append_array(n.get_children())
+		kinds[n.get_class()] = int(kinds.get(n.get_class(), 0)) + 1
+		if n.is_processing() or n.is_physics_processing() or n is AnimationPlayer or n is GPUParticles3D or n is CPUParticles3D:
+			var sc: Script = n.get_script()
+			var what := n.get_class() + (" " + sc.resource_path.get_file() if sc != null else "") + ((" playing" if n.is_playing() else " idle") if n is AnimationPlayer else "") + ((" emitting" if n.emitting else " off") if n is GPUParticles3D else "")
+			busy[what] = int(busy.get(what, 0)) + 1
+	var ks := kinds.keys()
+	ks.sort_custom(func(a, b): return kinds[a] > kinds[b])
+	var line := ""
+	for k in ks.slice(0, 14):
+		line += "%s %d  " % [k, kinds[k]]
+	print("PERF nodes: " + line)
+	ks = busy.keys()
+	ks.sort_custom(func(a, b): return busy[a] > busy[b])
+	line = ""
+	for k in ks.slice(0, 16):
+		line += "%s %d  " % [k, busy[k]]
+	print("PERF every frame: " + line)
 	var names := by.keys()
 	names.sort_custom(func(a, b): return by[a][0] > by[b][0])
 	print("PERF meshes: %dk triangles loaded" % (total / 1000))
@@ -1011,6 +1035,7 @@ func _perf_meshes() -> void:
 		print("PERF   %6dk  %5d x %6d  %s" % [by[k][0] / 1000, by[k][1], by[k][2], k])
 
 func _process(delta: float) -> void:
+	_govern(delta)
 	if args.has("perf") and Input.is_key_pressed(KEY_F9) or (args.has("perf") and args.has("shot") and Engine.get_process_frames() % 600 == 599):
 		_perf_meshes()
 	if args.has("perf"): # --perf: frame rate, frame time, draw calls and the like every two seconds
@@ -2746,15 +2771,80 @@ func _swatch(kind: int) -> Texture2D:
 	return ImageTexture.create_from_image(img)
 
 ## A character: the theme's body, with the name and health bar on top.
+## Automatic graphics: the 3D view is drawn at as much of the screen's resolution as keeps the game smooth here (a
+## Retina screen full of town is more than a laptop's graphics can fill sixty times a second), judged over two
+## seconds at a time: down at once when frames are slow, back up a step only after it has run well for a while, and
+## not past where it last had to come down for a minute. Smoothing goes below 0.9 and the haze below 0.65.
+var _governed := false
+var _gov_scale := 1.0
+var _gov_t := 0.0
+var _gov_n := 0
+var _gov_wait := 0.0      # seconds of running well still wanted before trying a step up
+var _gov_cap := 1.0       # no higher than this until _gov_cap_for has run out
+var _gov_cap_for := 0.0
+
+func _govern(delta: float) -> void:
+	if not _governed or _loading or net == null or (args.has("shot") and not args.has("govern")):
+		return
+	_gov_t += delta
+	_gov_n += 1
+	if _gov_t < 2.0:
+		return
+	var fps := _gov_n / _gov_t
+	_gov_cap_for = maxf(0.0, _gov_cap_for - _gov_t)
+	var was := _gov_scale
+	if fps < 48.0:
+		_gov_scale = maxf(0.5, _gov_scale - (0.1 if fps < 36.0 else 0.05))
+		_gov_cap = _gov_scale
+		_gov_cap_for = 60.0
+		_gov_wait = 8.0
+	elif fps > 56.0:
+		_gov_wait -= _gov_t
+		if _gov_wait <= 0.0 and _gov_scale < 1.0 and (_gov_cap_for <= 0.0 or _gov_scale + 0.05 <= _gov_cap + 0.001):
+			_gov_scale = minf(1.0, _gov_scale + 0.05)
+			_gov_wait = 8.0
+	_gov_t = 0.0
+	_gov_n = 0
+	if not is_equal_approx(was, _gov_scale):
+		_govern_apply()
+		if args.has("perf"):
+			print("PERF automatic: %d fps, drawing at %d%%" % [roundi(fps), roundi(_gov_scale * 100.0)])
+
+func _govern_apply() -> void:
+	var vp := get_viewport()
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if _gov_scale < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
+	vp.scaling_3d_scale = _gov_scale
+	vp.msaa_3d = Viewport.MSAA_2X if _gov_scale >= 0.9 else Viewport.MSAA_DISABLED
+	if theme and theme._env:
+		theme._env.volumetric_fog_enabled = _gov_scale > 0.65
+	if theme:
+		# Stepped down at all: the sun's shadow reaches half as far in two bands, not four (a sixth more frames in town).
+		for l in theme.find_children("*", "DirectionalLight3D", true, false):
+			var sun := l as DirectionalLight3D
+			if sun.shadow_enabled:
+				sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if _gov_scale < 0.9 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+				sun.directional_shadow_max_distance = 48.0 if _gov_scale < 0.9 else 90.0
+
 ## Settings: how loud each kind of sound is, how much the graphics do, and full screen.
 func _apply_settings(v: Dictionary) -> void:
 	if sound:
 		for k in ["music", "ambience", "effects"]:
 			sound.gain[k] = linear_to_db(maxf(float(v.get(k, 0.8)), 0.0001))
-	var q := int(v.get("graphics", 2))
+	var q := int(v.get("graphics", 3))
 	var vp := get_viewport()
-	vp.msaa_3d = Viewport.MSAA_2X if q >= 2 else Viewport.MSAA_DISABLED
-	vp.scaling_3d_scale = 0.75 if q == 0 else 1.0
+	_governed = q == 3
+	if _governed:
+		_govern_apply() # as much as has kept the game smooth so far (everything, to begin with)
+	else:
+		vp.msaa_3d = Viewport.MSAA_2X if q >= 2 else Viewport.MSAA_DISABLED
+		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+		vp.scaling_3d_scale = 0.75 if q == 0 else 1.0
+		if theme and theme._env:
+			theme._env.volumetric_fog_enabled = true
+		if theme:
+			for l in theme.find_children("*", "DirectionalLight3D", true, false):
+				(l as DirectionalLight3D).directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+				(l as DirectionalLight3D).directional_shadow_max_distance = 90.0
 	if theme:
 		for l in theme.find_children("*", "DirectionalLight3D", true, false):
 			(l as DirectionalLight3D).shadow_enabled = q > 0
@@ -2936,7 +3026,7 @@ func _sync_ground() -> void:
 
 ## How tall each kind of building stands above its ground, for keeping the camera out of them (roughly the
 ## theme's: houses up to three floors and a roof, keeps one or two storeys, towers and the castle three).
-const CAM_TOPS := {"house": 11.0, "keep": 8.5, "tower": 14.0, "castle": 14.0, "wall": 9.0}
+const CAM_TOPS := {"house": 11.0, "keep": 8.5, "tower": 18.0, "castle": 14.0, "wall": 9.0}
 var _cam_dist := -1.0   # how far out the camera is now (eased back out, pulled in at once)
 var _cam_pitch := 42.0  # and how steeply it looks down (tipped up over a roof in the way)
 

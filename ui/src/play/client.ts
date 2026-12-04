@@ -43,7 +43,7 @@ export interface PlayInfo {
   /** Every zone's name, by index (zone lines). */
   zone_names?: string[] | null
   /** What kinds of item exist, by index (the order in the game file). */
-  items?: { name: string; color: string; stack_max: number; usable: boolean }[]
+  items?: { name: string; color: string; stack_max: number; usable: boolean; title?: string; icon?: string; equip?: { slot: number }; potion?: { secs: number }; mount?: number }[]
   /** The weather right now, or null for clear sky. */
   weather?: { name: string; color: string; intensity: number } | null
   /** Weather zones that are on: a weather standing over a place. */

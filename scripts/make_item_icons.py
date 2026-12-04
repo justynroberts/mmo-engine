@@ -5,9 +5,12 @@
     scripts/make_item_icons.py SRC
 
 Writes godot/ui/items/<stem>.png (white on clear, 128 px: the client tints each with its item's colour) and
-CREDITS.md beside them. Which item gets which picture is godot/scripts/icons.gd. Needs rsvg-convert.
+CREDITS.md beside them, and the same pictures to ui/public/items/ for the console and the browser client. Which item
+gets which picture is godot/ui/items/rules.json (edited by hand; godot/scripts/icons.gd reads it), copied here with
+the list of pictures into ui/src/itemIcons.json for ui/src/itemIcons.ts: run this after changing the rules too.
+Needs rsvg-convert.
 """
-import re, subprocess, sys
+import json, shutil, subprocess, sys
 from pathlib import Path
 
 ICONS = {
@@ -70,6 +73,21 @@ def main() -> None:
         "# Item pictures\n\nFrom [game-icons.net](https://game-icons.net) ([the set](https://github.com/game-icons/icons)), "
         "[CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) (each by the artist named below), recoloured in the client. "
         "Made by `scripts/make_item_icons.py`.\n\n| File | Picture | By |\n|---|---|---|\n" + "\n".join(rows) + "\n")
+    # The same for the console and the browser client: the pictures as files Vite serves, the rules beside the code.
+    ui = out.parent.parent.parent / "ui"
+    web = ui / "public/items"
+    web.mkdir(parents=True, exist_ok=True)
+    for old in web.glob("*.png"):
+        old.unlink()
+    for stem in ICONS:
+        shutil.copyfile(out / f"{stem}.png", web / f"{stem}.png")
+    rules = json.loads((out / "rules.json").read_text())
+    used = set(rules["named"].values()) | {stem for _, stem in rules["words"]}
+    assert used <= set(ICONS), f"rules.json names pictures that are not made: {sorted(used - set(ICONS))}"
+    # Items' pictures first, then the spells' and buttons'.
+    stems = sorted(ICONS, key=lambda s: (s.startswith(("fx_", "act_")), s))
+    body = json.dumps({"named": rules["named"], "words": rules["words"], "stems": stems}, ensure_ascii=False, separators=(",", ":"))
+    (ui / "src/itemIcons.json").write_text(body + "\n")
     print(len(rows), "pictures")
 
 if __name__ == "__main__":
