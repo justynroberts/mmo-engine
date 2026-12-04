@@ -8,6 +8,7 @@ signal sold(bag_slot: int)
 signal auction_requested
 
 const HUD := preload("res://scripts/hud.gd")
+const Icons := preload("res://scripts/icons.gd")
 
 var panel := PanelContainer.new()
 var _title := Label.new()
@@ -121,9 +122,7 @@ func refresh(bag: Array) -> void:
 func _row(name: String, price: String, verb: String, ok: bool, on_press: Callable) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
-	var sw := ColorRect.new()
-	sw.color = _colors.get(name.get_slice("  ", 0), HUD.MUTED)
-	sw.custom_minimum_size = Vector2(4, 22)
+	var sw := Icons.rect(name.get_slice("  ", 0), _colors.get(name.get_slice("  ", 0), HUD.MUTED), 24)
 	row.add_child(sw)
 	var n := Label.new()
 	var head := name.get_slice("  ", 0)

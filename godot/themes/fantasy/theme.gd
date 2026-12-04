@@ -219,6 +219,8 @@ float n(vec2 p) {
 	return mix(mix(h(i), h(i + vec2(1, 0)), u.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), u.x), u.y);
 }
 float fbm(vec2 p) { float v = 0.0; float a = 0.5; for (int k = 0; k < 4; k++) { v += a * n(p); p *= 2.03; a *= 0.5; } return v; }
+// The ground's grain: lumps about a unit across with finer ones on them, 0 .. 1.
+float grain(vec2 p) { return 0.55 * n(p * 1.3) + 0.3 * n(p * 3.7 + 9.0) + 0.15 * n(p * 8.9 + 4.0); }
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz); }
 void fragment() {
 	vec2 q = wp.xz;
@@ -376,6 +378,19 @@ void fragment() {
 		vec2 cq = q + world_cloud_off;
 		float cl = 0.65 * n(cq / 90.0) + 0.35 * n(cq / 37.0 + 5.3);
 		c *= 1.0 - 0.32 * world_clouds.x * smoothstep(world_clouds.y, world_clouds.y + 0.12, cl);
+	}
+	// Grain: the ground near us is not smooth. Tufts, clods and grit a hand or two across catch the light on one side
+	// and are shadowed in their hollows (a height the light sees, not one that is walked on); gone by eighty units
+	// out, where it would only shimmer, and nearly flat on roads, under snow and in standing water.
+	float near = smoothstep(80.0, 25.0, length(VERTEX));
+	if (near > 0.0) {
+		float amt = near * (1.0 - 0.7 * road) * (1.0 - 0.6 * sn) * (1.0 - pud);
+		float e = 0.12;
+		float g0 = grain(q);
+		vec3 bump = normalize(vec3((g0 - grain(q + vec2(e, 0.0))) / e, 1.0 / (0.45 * amt + 0.001), (g0 - grain(q + vec2(0.0, e))) / e));
+		vec3 gn = normalize(wn + vec3(bump.x, 0.0, bump.z));
+		NORMAL = normalize((VIEW_MATRIX * vec4(gn, 0.0)).xyz);
+		c *= 1.0 + amt * (0.26 * (g0 - 0.5) + 0.10 * (n(q * 11.0) - 0.5));
 	}
 	ALBEDO = pow(c, vec3(2.2)); // the colours above are sRGB; albedo is linear
 	ROUGHNESS = mix(mix(1.0, mix(0.6, 0.28, road), wk), 0.04, pud);
@@ -2515,7 +2530,25 @@ func _coast_colours(m: ArrayMesh) -> void:
 			c.roughness = 0.95
 			m.surface_set_material(i, c)
 
+## The engine already draws a cell's pieces plainer with distance (the import's reduced meshes); on top of that the
+## small ones (windows, shutters, logs, flowers: no longer than SMALL_SIDE any way, as placed) are not drawn at all
+## past SMALL_TO from the middle of their cell's lot: a town is millions of triangles
+## otherwise, most of them a few pixels of somebody's window frame.
+const SMALL_TO := 200.0
+const SMALL_SIDE := 2.6
+var far_off := false         # tools/preview.gd --no_far: everything at any distance, to compare
+
 func _multi(mesh: Mesh, xforms: Array, tint := Color.WHITE) -> MultiMeshInstance3D:
+	var mmi := _multi_of(mesh, xforms, tint)
+	if far_off or xforms.is_empty():
+		return mmi
+	var sz := mesh.get_aabb().size * (xforms[0] as Transform3D).basis.get_scale()
+	if maxf(sz.x, maxf(sz.y, sz.z)) < SMALL_SIDE:
+		mmi.visibility_range_end = SMALL_TO
+		mmi.visibility_range_end_margin = 10.0
+	return mmi
+
+func _multi_of(mesh: Mesh, xforms: Array, tint := Color.WHITE) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = mesh

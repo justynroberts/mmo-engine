@@ -598,6 +598,7 @@ func _start() -> void:
 		ui.set_items(info.get("items", []), String(info.get("currency", "")) if info.get("currency") is String else "")
 	var realm_info = info.get("realm", {})
 	bagui.set_recipes(realm_info.get("recipes", []) if realm_info is Dictionary and realm_info.get("recipes") is Array else [])
+	HudScript.Icons.setup(info.get("items", []))
 	HudScript.ITEM_TITLES.clear()
 	HudScript.ITEM_NOTES.clear()
 	for it in info.get("items", []):
@@ -972,7 +973,46 @@ func _hitch(delta: float) -> void:
 	_last_prof = theme.prof.duplicate()
 	theme.prof.clear()
 
+## --perf: what the triangles in the scene are (every mesh drawn, by piece: triangles x how many), the heaviest
+## first. It counts what is loaded round us, in view or not.
+func _perf_meshes() -> void:
+	var by := {}
+	var total := 0
+	var stack: Array = [get_tree().root]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		stack.append_array(n.get_children())
+		var mesh: Mesh = null
+		var count := 1
+		if n is MultiMeshInstance3D and n.multimesh != null and n.is_visible_in_tree():
+			mesh = n.multimesh.mesh
+			count = n.multimesh.instance_count if n.multimesh.visible_instance_count < 0 else n.multimesh.visible_instance_count
+		elif n is MeshInstance3D and n.is_visible_in_tree():
+			mesh = n.mesh
+		if mesh == null:
+			continue
+		var tris := 0
+		for i in mesh.get_surface_count():
+			if mesh is ArrayMesh:
+				var il: int = mesh.surface_get_array_index_len(i)
+				tris += (il if il > 0 else mesh.surface_get_array_len(i)) / 3
+			else:
+				tris += mesh.get_faces().size() / 3
+		var name := mesh.resource_path.get_file() if mesh.resource_path != "" else (mesh.resource_name if mesh.resource_name != "" else str(n.name).rstrip("0123456789@"))
+		var row: Array = by.get(name, [0, 0, tris])
+		row[0] += tris * count
+		row[1] += count
+		by[name] = row
+		total += tris * count
+	var names := by.keys()
+	names.sort_custom(func(a, b): return by[a][0] > by[b][0])
+	print("PERF meshes: %dk triangles loaded" % (total / 1000))
+	for k in names.slice(0, 25):
+		print("PERF   %6dk  %5d x %6d  %s" % [by[k][0] / 1000, by[k][1], by[k][2], k])
+
 func _process(delta: float) -> void:
+	if args.has("perf") and Input.is_key_pressed(KEY_F9) or (args.has("perf") and args.has("shot") and Engine.get_process_frames() % 600 == 599):
+		_perf_meshes()
 	if args.has("perf"): # --perf: frame rate, frame time, draw calls and the like every two seconds
 		_perf_t += delta
 		if _perf_t >= 2.0:
@@ -3258,7 +3298,7 @@ func _apply_bar() -> void:
 	for i in spells.size():
 		var a: Dictionary = spells[i]
 		bar.append({"title": _spell_title(a).get_slice(" ", 0).left(9), "key": keys[i],
-			"color": SpellFx.color(String(a.get("fx", ""))) if a.has("fx") else Color(0, 0, 0, 0),
+			"color": SpellFx.color(String(a.get("fx", ""))) if a.has("fx") else Color(0, 0, 0, 0), "icon": HudScript.Icons.spell(a),
 			"tip_title": "%s  (%s)" % [_spell_title(a), keys[i]], "tip": _spell_text(a, hz)})
 	hud.set_spells(bar)
 	var book := []

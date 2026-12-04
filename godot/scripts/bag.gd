@@ -10,6 +10,7 @@ signal auction_requested
 signal craft(recipe: String)                     # make one batch of a recipe (/craft)
 
 const HUD := preload("res://scripts/hud.gd")
+const Icons := preload("res://scripts/icons.gd")
 const SLOTS := 24
 const BANK := 100                 # picked bank slots are BANK + slot
 const OP_USE := 0
@@ -34,7 +35,7 @@ var _items: Array = []            # /play/info items: tag - 1 -> {name, color, v
 var _currency := ""
 var _recipes: Array = []          # /play/info realm recipes: {name, makes, count, needs: [[item, n], ...]}
 var _makers := {}                 # bag slot -> who made what is in it (chat channel 20)
-var _make := HBoxContainer.new()  # under the bag: a button per recipe, lit when you carry what it needs
+var _make := HFlowContainer.new()  # under the bag: a button per recipe, lit when you carry what it needs
 
 func _ready() -> void:
 	layer = 6
@@ -66,9 +67,13 @@ func _ready() -> void:
 		g.add_theme_constant_override("v_separation", 4)
 		for i in SLOTS:
 			var b := Button.new()
-			b.custom_minimum_size = Vector2(72, 50)
+			b.custom_minimum_size = Vector2(72, 60)
 			b.focus_mode = Control.FOCUS_NONE
 			b.clip_text = true
+			b.expand_icon = true          # the item's picture over its name
+			b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+			b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 			b.add_theme_font_size_override("font_size", 11)
 			var at: int = pair[2] + i
 			b.pressed.connect(func(): _press(at))
@@ -86,8 +91,15 @@ func _ready() -> void:
 	var make_row := HBoxContainer.new()
 	make_row.add_theme_constant_override("separation", 8)
 	make_row.add_child(title("Make", 16, false))
-	_make.add_theme_constant_override("separation", 6)
-	make_row.add_child(_make)
+	_make.add_theme_constant_override("h_separation", 6)
+	_make.add_theme_constant_override("v_separation", 2)
+	_make.size_flags_horizontal = Control.SIZE_EXPAND_FILL      # recipes wrap inside the window, however many
+	var make_scroll := ScrollContainer.new()                    # three rows of them, the rest by scrolling
+	make_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	make_scroll.custom_minimum_size = Vector2(0, 92)
+	make_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	make_scroll.add_child(_make)
+	make_row.add_child(make_scroll)
 	v.add_child(make_row)
 	var hint := Label.new()
 	hint.text = "Click a thing, then a slot to move it there. Right click uses it. I, F4 or Esc to close."
@@ -188,11 +200,15 @@ func refresh(bag: Array) -> void:
 		if i < SLOTS and name == _currency and name != "":
 			money += n
 		var b := _slots[i]
-		b.text = "" if name == "" else ("%s\n%d" % [HUD.item(name), n] if n > 1 else HUD.item(name))
+		b.text = "" if name == "" else ("%s  %d" % [HUD.item(name), n] if n > 1 else HUD.item(name))
+		b.icon = Icons.of(name)
+		var tint := Icons.tint(Color(d.get("color", "#888888")))
+		for k in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color"]:
+			b.add_theme_color_override(k, tint)
 		b.tooltip_text = HUD.item(name) + (("\n" + String(HUD.ITEM_NOTES[name])) if HUD.ITEM_NOTES.has(name) else "") + (("\nMade by " + String(_makers[i])) if i < SLOTS and _makers.has(i) and name != "" else "")
 		var s := StyleBoxFlat.new()
-		s.bg_color = Color(0.09, 0.09, 0.1, 0.95) if name == "" else Color(d.get("color", "#888888")).darkened(0.62)
-		s.border_color = HUD.ACCENT if at == _picked else Color(1, 1, 1, 0.08)
+		s.bg_color = Color(0.09, 0.09, 0.1, 0.95) if name == "" else Color(d.get("color", "#888888")).darkened(0.76)
+		s.border_color = HUD.ACCENT if at == _picked else Icons.edge(name, Color(1, 1, 1, 0.08))
 		s.set_border_width_all(2 if at == _picked else 1)
 		s.set_corner_radius_all(3)
 		for k in ["normal", "hover", "pressed"]:

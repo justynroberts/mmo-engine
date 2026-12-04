@@ -7,6 +7,7 @@ extends CanvasLayer
 signal trade_op(op: int, slot: int, target: int)   # proto::game::trade_op, sent as ACT_TRADE
 
 const HUD := preload("res://scripts/hud.gd")
+const Icons := preload("res://scripts/icons.gd")
 const Bag := preload("res://scripts/bag.gd")
 const OP_ASK := 0
 const OP_OFFER := 1
@@ -176,9 +177,7 @@ func refresh(bag: Array) -> void:
 func _row(it: Dictionary, n: int, verb: String, on_press: Callable) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
-	var sw := ColorRect.new()
-	sw.color = Color(String(it.get("color", "#888888")))
-	sw.custom_minimum_size = Vector2(4, 22)
+	var sw := Icons.rect(String(it.get("name", "")), Color(String(it.get("color", "#888888"))), 24)
 	row.add_child(sw)
 	var l := Label.new()
 	l.text = "%s  x%d" % [HUD.item(String(it.get("name", "?"))), n]

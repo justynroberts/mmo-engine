@@ -17,6 +17,7 @@ const INK := Color(0.05, 0.055, 0.065, 0.84)
 const EDGE := Color(0.79, 0.64, 0.36, 0.55)
 const TEXT := Color("f3ead2")
 const MUTED := Color(0.95, 0.92, 0.82, 0.55)
+const Icons := preload("res://scripts/icons.gd")
 const KEYS := ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=", "[", "]", "\\"]   # the keys that pick each material
 const HELP_ACTION := [["W / S", "forward, back"], ["Q / E", "turn"], ["Left / Right", "step sideways"], ["Mouse wheel", "zoom, in past the closest for first person"],
 	["V", "first person"], ["Click", "target"], ["Tab", "next target"], ["A", "attack (hold to keep swinging)"],
@@ -529,6 +530,8 @@ func _ability(name: String, title: String, key: String, into: Container) -> Slot
 	s.key = key
 	s.title = title
 	s.glyph = true
+	s.icon = {"attack": "act_attack", "jump": "act_jump", "torch": "torch", "map": "act_map", "build": "act_build", "journal": "book",
+		"quests": "scroll", "group": "act_group", "social": "act_social"}.get(name, "")
 	s.tooltip_text = "%s (%s)" % [title, key]
 	s.pressed.connect(func(): ability_pressed.emit(name))
 	into.add_child(s)
@@ -564,6 +567,7 @@ func set_spells(list: Array) -> void:
 		s.title = String(d["title"])
 		s.glyph = true
 		s.color = d["color"]
+		s.icon = String(d.get("icon", ""))
 		s.pressed.connect(func(): spell_pressed.emit(i))
 		s.hovered.connect(_show_tip.bind(s, String(d["tip_title"]), String(d["tip"])))
 		spellbar.add_child(s)
@@ -1041,6 +1045,7 @@ func set_bag(contents: Array) -> void:
 		if s.title == item(item) and s.count == count and s.color == col:
 			continue
 		s.title = item(item)
+		s.item = item
 		s.count = count
 		s.color = col
 		var rare := String(rarity.get(item, ""))
@@ -1241,6 +1246,8 @@ class Slot extends Control:
 	const SIDE := 46.0
 	var key := ""
 	var title := ""
+	var item := ""         # an item's name: its picture (Icons)
+	var icon := ""         # a spell's or a button's picture (a file of res://ui/items)
 	var sub := ""
 	var count := 0
 	var color := Color(0, 0, 0, 0)
@@ -1253,6 +1260,7 @@ class Slot extends Control:
 	func _init() -> void:
 		custom_minimum_size = Vector2(SIDE, SIDE)
 		mouse_filter = Control.MOUSE_FILTER_STOP
+		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		mouse_entered.connect(_set_hover.bind(true))
 		mouse_exited.connect(_set_hover.bind(false))
 
@@ -1271,21 +1279,29 @@ class Slot extends Control:
 		var r := Rect2(Vector2.ZERO, size)
 		draw_rect(r, INK)
 		var empty := title == ""
+		var pictured := false
 		if not empty and not glyph:
-			var inner := r.grow(-5)
-			draw_rect(inner, color.darkened(0.45))
-			draw_rect(Rect2(inner.position, Vector2(inner.size.x, inner.size.y * 0.45)), color.darkened(0.2))
-			draw_rect(inner, color, false, 1.0)
+			# The item's picture in its own colour, on a slot washed with that colour (lighter at the top).
+			var inner := r.grow(-2)
+			draw_rect(inner, color.darkened(0.78))
+			draw_rect(Rect2(inner.position, Vector2(inner.size.x, inner.size.y * 0.5)), Color(color.darkened(0.6), 0.55))
+			pictured = Icons.draw(self, r.grow(-6), item, color)
 		if glyph:
-			var ty := size.y * 0.5 + (8.0 if sub == "" else 4.0)
-			draw_string_outline(font, Vector2(0, ty), title, HORIZONTAL_ALIGNMENT_CENTER, size.x, 11, 3, Color(0, 0, 0, 0.9))
-			draw_string(font, Vector2(0, ty), title, HORIZONTAL_ALIGNMENT_CENTER, size.x, 11, ACCENT if active else TEXT)
+			# A spell in its effect's colour, a button in the HUD's own; the name only where there is no picture.
+			var ink := ACCENT if active else (color.lightened(0.25) if color.a > 0.0 else TEXT)
+			var room := r.grow(-7) if sub == "" else Rect2(9, 5, size.x - 18, size.y - 18)
+			if not Icons.draw_tex(self, room, Icons.tex(icon), ink):
+				var ty := size.y * 0.5 + (8.0 if sub == "" else 4.0)
+				draw_string_outline(font, Vector2(0, ty), title, HORIZONTAL_ALIGNMENT_CENTER, size.x, 11, 3, Color(0, 0, 0, 0.9))
+				draw_string(font, Vector2(0, ty), title, HORIZONTAL_ALIGNMENT_CENTER, size.x, 11, ACCENT if active else TEXT)
 			if sub != "":
-				draw_string(font, Vector2(0, ty + 11), sub, HORIZONTAL_ALIGNMENT_CENTER, size.x, 10, MUTED)
+				draw_string_outline(font, Vector2(0, size.y - 5), sub, HORIZONTAL_ALIGNMENT_CENTER, size.x, 10, 3, Color(0, 0, 0, 0.9))
+				draw_string(font, Vector2(0, size.y - 5), sub, HORIZONTAL_ALIGNMENT_CENTER, size.x, 10, MUTED)
 		elif not empty:
-			var short := title if title.length() <= 7 else title.substr(0, 6) + "."
-			draw_string_outline(font, Vector2(0, size.y * 0.5 + 6), short, HORIZONTAL_ALIGNMENT_CENTER, size.x, 11, 3, Color(0, 0, 0, 0.95))
-			draw_string(font, Vector2(0, size.y * 0.5 + 6), short, HORIZONTAL_ALIGNMENT_CENTER, size.x, 11, TEXT)
+			if not pictured:
+				var short := title if title.length() <= 7 else title.substr(0, 6) + "."
+				draw_string_outline(font, Vector2(0, size.y * 0.5 + 6), short, HORIZONTAL_ALIGNMENT_CENTER, size.x, 11, 3, Color(0, 0, 0, 0.95))
+				draw_string(font, Vector2(0, size.y * 0.5 + 6), short, HORIZONTAL_ALIGNMENT_CENTER, size.x, 11, TEXT)
 			if count > 1:
 				draw_string_outline(font, Vector2(0, size.y - 4), str(count), HORIZONTAL_ALIGNMENT_RIGHT, size.x - 4, 12, 3, Color(0, 0, 0, 0.95))
 				draw_string(font, Vector2(0, size.y - 4), str(count), HORIZONTAL_ALIGNMENT_RIGHT, size.x - 4, 12, Color.WHITE)
@@ -1298,6 +1314,8 @@ class Slot extends Control:
 		draw_string_outline(font, Vector2(4, 12), key, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, 3, Color(0, 0, 0, 0.9))
 		draw_string(font, Vector2(4, 12), key, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1, 1, 1, 0.75))
 		var edge := ACCENT if active else (Color(1, 1, 1, 0.45) if _hover else Color(1, 1, 1, 0.16))
+		if not glyph and not empty and not _hover:
+			edge = Icons.edge(item, edge)      # a rare thing shows it at its edge
 		draw_rect(r, edge, false, 2.0 if active else 1.0)
 
 ## The minimap: a round window on the world map, north up, you in the middle pointing the way you are going.

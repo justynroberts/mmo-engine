@@ -8,6 +8,7 @@ extends CanvasLayer
 signal auction_op(op: int, a: int, target: int)    # proto::game::auction_op, sent as ACT_AUCTION
 
 const HUD := preload("res://scripts/hud.gd")
+const Icons := preload("res://scripts/icons.gd")
 const Bag := preload("res://scripts/bag.gd")
 const OP_BROWSE := 0
 const OP_BUY := 1
@@ -221,9 +222,7 @@ func refresh(bag: Array) -> void:
 func _row(it: Dictionary, text: String) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
-	var sw := ColorRect.new()
-	sw.color = Color(String(it.get("color", "#888888")))
-	sw.custom_minimum_size = Vector2(4, 24)
+	var sw := Icons.rect(String(it.get("name", "")), Color(String(it.get("color", "#888888"))), 24)
 	row.add_child(sw)
 	var l := _cell(text, 0, HUD.TEXT)
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL

@@ -30,11 +30,26 @@ first.
 6. **Windows client is unsigned**, so Windows warns before running it.
 
 ### Server and performance
+8. **Towns are still heavy.** After the small-piece cut a city view is 3 million triangles. A brick corner piece
+   is 3,100 triangles and stands 3,600 times, a roof 4,480, a log stack 3,576. Swapping in the import's reduced
+   meshes by hand drew more, not fewer (2.9 million became 6.2), so either the engine already reduces multimeshes or
+   that test was wrong: settle which, then either merge a far cell's houses into one plain mesh or bake impostors.
+   Measure frame rate with nothing else running (the 30 fps was with a second client and a VM up); in those runs
+   the frame was held by 40-60 ms of `process` time of which the profiled parts were 10, so look there first.
 7. **Load test from a cloud machine.** The home link loses snapshots past ~1,000 bots; the live server's ceiling
    with 4 lanes is unmeasured past 2,000. Costs a cloud machine for an hour: ask first.
 
 ## Done
 
+- **2026-12-03 Pictures for things, a lighter town, ground with a grain.** Items were coloured squares with half a
+  word on them: each now has a picture (`godot/ui/items`, 123 from game-icons.net, CC BY, `scripts/make_item_icons.py`)
+  picked from the words of its title (`godot/scripts/icons.gd`; a new item gets one with nothing done), tinted its own
+  colour, with its rarity at the slot's edge, on the action bar, in the bag, the shop, trade and the auction house;
+  spells and the bars' own buttons have pictures too. The bag's recipe list ran off the screen: it wraps and scrolls.
+  `--perf` now also says what the triangles are (`main.gd` `_perf_meshes`), which found Áth Cliath loading 54 million
+  and drawing 2.5 to 5.6 million a frame (about 30 fps on an M1): small pieces (windows, shutters, logs) are no
+  longer drawn past 200 units, 5.6 to 3.0 million from one fixed view (`preview.gd` prints triangles; `--no_far 1`
+  compares). The ground was flat colour: near us it has a grain that takes the light (`grain` in the ground shader).
 - **2026-12-03 Nothing hangs in the air.** Houses, keeps, towers and ponds hung over slopes (houses up to 8
   units, a pond's water 11): the heights have a sample every 32 units on the 65,536 world, too few to hold the
   level ground worldgen lays under a 10-unit house or the bowl of a 20-unit pond. The client now finishes the

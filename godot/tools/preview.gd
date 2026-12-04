@@ -65,6 +65,8 @@ func _run() -> void:
 	var pitch := float(a.get("pitch", 0.85))
 	var yaw := float(a.get("yaw", 0.6))
 	var points := String(a["at"]).split(";")
+	if a.has("no_far"): # --no_far: every piece whole at any distance, to compare
+		theme.set("far_off", true)
 	for n in points.size():
 		var c := Vector2(float(points[n].get_slice(",", 0)), float(points[n].get_slice(",", 1)))
 		theme.update(c)
@@ -93,5 +95,6 @@ func _run() -> void:
 		root.get_texture().get_image().save_png(out)
 		var town = theme.settlement_at(c) if theme.has_method("settlement_at") else {}
 		var region := " (%s)" % theme.regions.region_name(c) if "regions" in theme else ""
-		print("PREVIEW %s at %s: %s%s" % [out, c, town.get("describe", "") if town is Dictionary else "", region])
+		print("PREVIEW %s at %s: %s%s  (%dk triangles, %d draws)" % [out, c, town.get("describe", "") if town is Dictionary else "", region,
+			Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
 	quit()
