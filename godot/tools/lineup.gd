@@ -29,7 +29,12 @@ func _init() -> void:
 		if scene == null:
 			print("LINEUP missing ", paths[i])
 			continue
-		var n: Node3D = scene.instantiate()
+		var n: Node3D
+		if scene is Mesh: # a mesh of its own (tools/plain_piece.gd's plain/*.res)
+			n = MeshInstance3D.new()
+			(n as MeshInstance3D).mesh = scene
+		else:
+			n = scene.instantiate()
 		n.position = Vector3((i % cols) * gap, 0, (i / cols) * gap)
 		root.add_child(n)
 		print("LINEUP %d %s" % [i, paths[i].get_file()])

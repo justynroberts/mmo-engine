@@ -2425,7 +2425,8 @@ func _mesh_pal(path: String, pal: int) -> Mesh:
 	# the GPU (tens). A piece put together from parts has no scene of its own to load, so that one is duplicated.
 	var fresh: Mesh = null
 	if not path.begins_with(COAST) and not _copying.has(path) and ResourceLoader.exists(path):
-		fresh = _scene_mesh(ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene)
+		fresh = ResourceLoader.load(_plain_of(path), "", ResourceLoader.CACHE_MODE_IGNORE) as Mesh if _plain_of(path) != "" \
+			else _scene_mesh(ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene)
 	var am: ArrayMesh = fresh if fresh is ArrayMesh else (m as ArrayMesh).duplicate() as ArrayMesh
 	_pal_tint(am, pal)
 	_pal_meshes[key] = am
@@ -2585,6 +2586,10 @@ func _warm(center: Vector2, budget_ms: float) -> void:
 				break # the rest are still loading
 			continue
 		_mesh(w[0]) # take the original out of the loader first
+		if _plain_of(w[0]) != "":
+			_mesh_pal(w[0], w[1]) # a plain copy is small: loaded here at once
+			_warming.remove_at(i)
+			continue
 		if ResourceLoader.load_threaded_request(w[0], "", false, ResourceLoader.CACHE_MODE_IGNORE) == OK:
 			_copying[w[0]] = w[1]
 			_busy = w[0]
@@ -2693,8 +2698,19 @@ func _mesh(path: String) -> Mesh:
 		m = _scene_mesh(res as PackedScene)
 	if m is ArrayMesh and path.begins_with(COAST):
 		_coast_colours(m as ArrayMesh)
+	if _plain_of(path) != "":
+		m = load(_plain_of(path)) as Mesh
 	meshes[path] = m
 	return m
+
+## The plain copy of a heavy piece (tools/plain_piece.gd: the kit's brick corner is 3,100 triangles and a city has
+## thousands of them), drawn instead of it; "" for a piece that has none.
+func _plain_of(path: String) -> String:
+	if not _plain.has(path):
+		var p := "%s/plain/%s.res" % [path.get_base_dir(), path.get_file().get_basename()]
+		_plain[path] = p if ResourceLoader.exists(p) else ""
+	return _plain[path]
+var _plain := {}
 
 ## The one mesh of a piece's scene: its mesh, or its parts' meshes made one.
 static func _scene_mesh(scene: PackedScene) -> Mesh:

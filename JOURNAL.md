@@ -30,13 +30,19 @@ first.
 6. **Windows client is unsigned**, so Windows warns before running it.
 
 ### Server and performance
-8. **Towns hold the frame at about 38 fps on an M1.** With the screen's cost dealt with (below), what is left in
-   Áth Cliath is geometry: about 23 ms a frame with shadows off, 6 more for the sun's shadow pass. The engine already
-   draws a far cell's pieces plainer, but by the cell (128 units), so the cell we stand in is whole: a brick corner
-   piece is 3,100 triangles and stands 3,600 times. Batch by quarter cells near us, or give the kit's heaviest
-   pieces (corners, round-tile roofs, log stacks) plainer meshes of their own.
+8. **Towns hold the frame at about 35-40 fps on an M1 once loaded.** The heaviest pieces now have plain copies
+   (Done, 2026-12-04). What is left is how many pieces there are (plaster walls and windows by the thousand) and that
+   the engine picks a plainer mesh by the whole cell (128 units), so the cell we stand in is drawn whole: batch by
+   quarter cells near us.
 
 ## Done
+
+- **2026-12-04 Plainer heavy pieces.** The kit's brick corner was 3,100 triangles and stood 2,400-3,500 times round
+  a player in Áth Cliath, a quarter of every triangle loaded; the round-tile roofs ran to 6,000, a door to 6,000.
+  `tools/plain_piece.gd` makes plainer copies with the importer's own simplifier (corners 3,102 to 774, roofs to
+  about 40% with their wood trim kept whole, which simplified poked through the tiles), saved in `plain/` and drawn
+  instead (`theme.gd` `_plain_of`). For the same stretch of city about a third fewer triangles. Batching near cells
+  smaller so the engine's own LODs work there is still open (see 8).
 
 - **2026-12-04 Fewer stalls streaming the city.** Cutting the sun's shadow in the capital gained nothing measurable
   once the city had loaded (about 40 fps on Automatic either way). The stutter was the main thread: a cell needing a
