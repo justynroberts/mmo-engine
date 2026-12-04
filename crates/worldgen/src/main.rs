@@ -165,14 +165,11 @@ impl Layout {
 /// A walled city: curtain wall with towers and four gates, avenues to a central plaza and castle with corner
 /// towers, side streets, terraced houses back to back along every street, and an open market square.
 /// Returns the plaza's size and the city's streets (each a straight line), which become paved roads.
-fn city(l: &mut Layout, rng: &mut Rng, cx: f32, cy: f32, side: f32) -> (f32, Vec<[(f32, f32); 2]>) {
+/// A city's wall: the curtain with its four gates and its towers, round the city's own open ground.
+fn city_shell(l: &mut Layout, rng: &mut Rng, cx: f32, cy: f32, side: f32) {
     const WALL: f32 = 3.0;
     const GATE: f32 = 18.0;
     const TOWER: f32 = 9.0;
-    const ROW: f32 = 12.0;
-    const STREET: f32 = 10.0;
-    const AVENUE: f32 = 16.0;
-    const BLOCK: f32 = 46.0;
     let h = side / 2.0;
     let (x0, y0, x1, y1) = (cx - h, cy - h, cx + h, cy + h);
     l.add("city", [x0 - 6.0, y0 - 6.0, x1 + 6.0, y1 + 6.0], rng.v(), false);
@@ -206,6 +203,20 @@ fn city(l: &mut Layout, rng: &mut Rng, cx: f32, cy: f32, side: f32) -> (f32, Vec
         let v = rng.v();
         l.add("tower", [sx - t, sy - t, sx + t, sy + t], v, true);
     }
+}
+
+fn city(l: &mut Layout, rng: &mut Rng, cx: f32, cy: f32, side: f32) -> (f32, Vec<[(f32, f32); 2]>) {
+    const WALL: f32 = 3.0;
+    const TOWER: f32 = 9.0;
+    const ROW: f32 = 12.0;
+    const STREET: f32 = 10.0;
+    const AVENUE: f32 = 16.0;
+    const BLOCK: f32 = 46.0;
+    let h = side / 2.0;
+    let (x0, y0, x1, y1) = (cx - h, cy - h, cx + h, cy + h);
+    let _ = (x0, y0, x1, y1);
+    city_shell(l, rng, cx, cy, side);
+    let t = TOWER / 2.0;
     let plaza = (side * 0.24).max(70.0);
     let v = rng.v();
     l.add("castle", [cx - 18.0, cy - 14.0, cx + 18.0, cy + 14.0], v, true);
@@ -269,6 +280,238 @@ fn city(l: &mut Layout, rng: &mut Rng, cx: f32, cy: f32, side: f32) -> (f32, Vec
             }
         }
     }
+    (plaza, streets)
+}
+
+/// How a district of the districts plan is built up (`fill`): rows of houses back to back between streets.
+struct Fill {
+    /// A row's depth, a house's width along the street, a block's length before a cross lane.
+    depth: (f32, f32),
+    width: (f32, f32),
+    block: (f32, f32),
+    /// Between the backs of two rows, between neighbours (0: a terrace), the street between bands, the cross lane.
+    back: f32,
+    side: f32,
+    street: f32,
+    lane: f32,
+    /// The share of plots left open, how far a front may stand back, and what an open plot is ("garden", "ruin"
+    /// or "" for bare ground).
+    gap: f32,
+    setback: f32,
+    open: &'static str,
+    /// Streets and lanes paved (roads), or left as trodden earth.
+    paved: bool,
+}
+
+/// A street from `a` to `b` (straight, along an axis), left out wherever it would cross one of `keep_out`.
+fn push_street(streets: &mut Vec<[(f32, f32); 2]>, a: (f32, f32), b: (f32, f32), keep_out: &[Box4]) {
+    let len = (b.0 - a.0).hypot(b.1 - a.1);
+    let n = (len / 3.0).ceil().max(1.0) as i32;
+    let at = |k: i32| (a.0 + (b.0 - a.0) * k as f32 / n as f32, a.1 + (b.1 - a.1) * k as f32 / n as f32);
+    let open = |p: (f32, f32)| !keep_out.iter().any(|r| p.0 > r[0] && p.0 < r[2] && p.1 > r[1] && p.1 < r[3]);
+    let mut from: Option<(f32, f32)> = None;
+    let mut last = a;
+    for k in 0..=n {
+        let p = at(k);
+        match (open(p), from) {
+            (true, None) => from = Some(p),
+            (false, Some(f)) => {
+                if (last.0 - f.0).hypot(last.1 - f.1) >= 12.0 {
+                    streets.push([f, last]);
+                }
+                from = None;
+            }
+            _ => {}
+        }
+        last = p;
+    }
+    if let Some(f) = from {
+        if (last.0 - f.0).hypot(last.1 - f.1) >= 12.0 {
+            streets.push([f, last]);
+        }
+    }
+}
+
+/// Build a district up: bands of two rows back to back across `region`, each band cut into blocks by cross lanes
+/// that do not line up from one band to the next (so no street runs straight through), each block into houses of
+/// their own widths, some standing back, some plots open. `upright` turns it so the rows run north to south.
+/// Nothing is put on `keep_out` (squares, great buildings and their grounds).
+fn fill(l: &mut Layout, rng: &mut Rng, region: Box4, upright: bool, st: &Fill, keep_out: &[Box4], streets: &mut Vec<[(f32, f32); 2]>) {
+    // (u, w): along a row, across the rows.
+    let (u0, u1, w0, w1) = if upright { (region[1], region[3], region[0], region[2]) } else { (region[0], region[2], region[1], region[3]) };
+    let rect = |ua: f32, ub: f32, wa: f32, wb: f32| -> Box4 { if upright { [wa, ua, wb, ub] } else { [ua, wa, ub, wb] } };
+    let pt = |u: f32, w: f32| if upright { (w, u) } else { (u, w) };
+    let mut w = w0;
+    loop {
+        let (d1, d2) = (rng.range(st.depth.0, st.depth.1), rng.range(st.depth.0, st.depth.1));
+        let band = d1 + st.back + d2;
+        if w + band > w1 {
+            break;
+        }
+        let mut u = u0;
+        while u1 - u >= st.width.0 {
+            let mut len = rng.range(st.block.0, st.block.1);
+            if u + len > u1 || u1 - (u + len) < st.width.0 + st.lane {
+                len = u1 - u;
+            }
+            for (wa, wb, front_low) in [(w, w + d1, true), (w + d1 + st.back, w + band, false)] {
+                let mut hu = u;
+                while u + len - hu >= st.width.0 {
+                    let mut wide = rng.range(st.width.0, st.width.1);
+                    if u + len - (hu + wide + st.side) < st.width.0 {
+                        wide = u + len - hu;
+                    }
+                    let open = rng.f() < st.gap;
+                    let back = if st.setback > 0.0 { rng.range(0.0, st.setback) } else { 0.0 };
+                    let v = rng.v();
+                    let plot = rect(hu, hu + wide, wa, wb);
+                    if !keep_out.iter().any(|r| overlaps(r, &plot, 3.0)) {
+                        if open {
+                            if !st.open.is_empty() {
+                                l.add(st.open, plot, v, false);
+                            }
+                        } else {
+                            let b = if front_low { rect(hu, hu + wide, wa + back, wb) } else { rect(hu, hu + wide, wa, wb - back) };
+                            l.add("house", b, v, true);
+                            if st.open == "garden" && st.side >= 4.0 {
+                                l.add("garden", rect(hu + wide, hu + wide + st.side, wa, wb), v ^ 0x9E37, false);
+                            }
+                        }
+                    }
+                    hu += wide + st.side;
+                }
+            }
+            u += len;
+            if u1 - u >= st.width.0 + st.lane {
+                if st.paved {
+                    push_street(streets, pt(u + st.lane / 2.0, w - st.street / 2.0), pt(u + st.lane / 2.0, w + band + st.street / 2.0), keep_out);
+                }
+                u += st.lane;
+            }
+        }
+        w += band;
+        if st.paved && w + st.street / 2.0 < w1 {
+            push_street(streets, pt(u0 - 6.0, w + st.street / 2.0), pt(u1 + 6.0, w + st.street / 2.0), keep_out);
+        }
+        w += st.street;
+    }
+}
+
+/// The capital as a city of districts (recipe `city_plan` 2): the same wall, gates, avenues and middle square as
+/// `city`, so the land outside and the roads to the gates are as they were, and inside:
+/// - the square itself open, a monument in its middle;
+/// - the citadel in the north-east corner: its own curtain wall and towers, a gate to the south, the great keep,
+///   a hall and a well in its ward;
+/// - the upper town round it: big houses standing apart in their gardens, and a park;
+/// - the cathedral in its close in the south-east, and the merchants' streets of tall terraces with a guildhall
+///   and a fountain square;
+/// - the craftsmen's quarter in the south-west round a market square with its hall;
+/// - the Liberties in the north-west: small houses crowded on crooked unpaved lanes, a few fallen in, round a
+///   bare yard with a gallows.
+/// Each district is marked with a `district_*` box and its open places with `plaza`, `park`, `garden`, `close`, `ruin`
+/// (none solid: the client dresses them, the server takes no notice). Returns what `city` does.
+fn city_districts(l: &mut Layout, rng: &mut Rng, cx: f32, cy: f32, side: f32) -> (f32, Vec<[(f32, f32); 2]>) {
+    const WALL: f32 = 3.0;
+    const TOWER: f32 = 9.0;
+    const AVENUE: f32 = 16.0;
+    let h = side / 2.0;
+    city_shell(l, rng, cx, cy, side);
+    let t = TOWER / 2.0;
+    let plaza = (side * 0.24).max(70.0);
+    let sq = [cx - plaza / 2.0, cy - plaza / 2.0, cx + plaza / 2.0, cy + plaza / 2.0];
+    l.add("square", sq, rng.v(), false);
+    l.add("monument", [cx - 4.0, cy - 4.0, cx + 4.0, cy + 4.0], rng.v(), true);
+    let inner = h - WALL / 2.0 - 12.0;
+    let ring = h - WALL / 2.0 - 6.0;
+    let mut streets = vec![
+        [(cx - ring, cy - ring), (cx + ring, cy - ring)],
+        [(cx + ring, cy - ring), (cx + ring, cy + ring)],
+        [(cx + ring, cy + ring), (cx - ring, cy + ring)],
+        [(cx - ring, cy + ring), (cx - ring, cy - ring)],
+    ];
+    let a = AVENUE / 2.0;
+    // Lengths below are for a city 600 across; a smaller one is the same plan drawn smaller.
+    let k = side / 600.0;
+    let at = |dx: f32, dy: f32| (cx + dx * k, cy + dy * k);
+    let bx = |x0: f32, y0: f32, x1: f32, y1: f32| -> Box4 { [cx + x0 * k, cy + y0 * k, cx + x1 * k, cy + y1 * k] };
+    let around = [sq[0] - 10.0, sq[1] - 10.0, sq[2] + 10.0, sq[3] + 10.0]; // a street round the square
+    let (ne, se, sw, nw) = ([cx + a, cy - inner, cx + inner, cy - a], [cx + a, cy + a, cx + inner, cy + inner], [cx - inner, cy + a, cx - a, cy + inner], [cx - inner, cy - inner, cx - a, cy - a]);
+
+    // The citadel.
+    let c = bx(112.0, -284.0, 284.0, -128.0);
+    l.add("district_citadel", c, rng.v(), false);
+    let gate = 7.0;
+    let gm = (c[0] + c[2]) / 2.0;
+    let w2 = WALL / 2.0;
+    for b in [
+        [c[0], c[1] - w2, c[2], c[1] + w2],
+        [c[0] - w2, c[1], c[0] + w2, c[3]],
+        [c[2] - w2, c[1], c[2] + w2, c[3]],
+        [c[0], c[3] - w2, gm - gate, c[3] + w2],
+        [gm + gate, c[3] - w2, c[2], c[3] + w2],
+    ] {
+        l.add("wall", b, rng.v(), true);
+    }
+    for (x, y) in [(c[0], c[1]), (c[2], c[1]), (c[0], c[3]), (c[2], c[3]), (gm - gate - t, c[3]), (gm + gate + t, c[3]), (gm, c[1]), (c[0], (c[1] + c[3]) / 2.0), (c[2], (c[1] + c[3]) / 2.0)] {
+        l.add("tower", [x - t, y - t, x + t, y + t], rng.v(), true);
+    }
+    let (kx, ky) = (gm, c[1] + 58.0 * k);
+    l.add("castle", [kx - 34.0 * k, ky - 26.0 * k, kx + 34.0 * k, ky + 26.0 * k], rng.v(), true);
+    for (sx, sy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+        let (x, y) = (kx + sx * 34.0 * k, ky + sy * 26.0 * k);
+        l.add("tower", [x - t, y - t, x + t, y + t], rng.v(), true);
+    }
+    l.add("hall", [c[0] + 14.0, c[3] - 44.0 * k, c[0] + 30.0, c[3] - 12.0], rng.v(), true); // the garrison's hall
+    l.add("hall", [c[2] - 30.0, c[3] - 44.0 * k, c[2] - 14.0, c[3] - 12.0], rng.v(), true); // the stables
+    l.add("well", [gm - 2.0, c[3] - 30.0 * k - 2.0, gm + 2.0, c[3] - 30.0 * k + 2.0], rng.v(), true);
+    push_street(&mut streets, (gm, c[3] - 40.0 * k), (gm, cy - a), &[]);
+
+    // The upper town, with its park.
+    l.add("district_noble", ne, rng.v(), false);
+    let park = bx(14.0, -284.0, 100.0, -214.0);
+    l.add("park", park, rng.v(), false);
+    let grand = Fill { depth: (14.0, 17.0), width: (15.0, 21.0), block: (60.0, 90.0), back: 9.0, side: 6.0, street: 11.0, lane: 9.0, gap: 0.08, setback: 3.0, open: "garden", paved: true };
+    let keep_ne = [around, [c[0] - 10.0, c[1] - 10.0, c[2] + 10.0, c[3] + 12.0], [park[0] - 4.0, park[1] - 4.0, park[2] + 4.0, park[3] + 6.0]];
+    fill(l, rng, ne, false, &grand, &keep_ne, &mut streets);
+
+    // The cathedral in its close, and the merchants' quarter.
+    l.add("district_merchant", se, rng.v(), false);
+    let close = bx(118.0, 96.0, 262.0, 190.0);
+    l.add("close", close, rng.v(), false);
+    l.add("district_close", close, rng.v(), false);
+    let (mx, my) = ((close[0] + close[2]) / 2.0, (close[1] + close[3]) / 2.0);
+    l.add("cathedral", [mx - 40.0 * k, my - 15.0 * k, mx + 40.0 * k, my + 15.0 * k], rng.v(), true);
+    let fountain = bx(34.0, 214.0, 84.0, 262.0);
+    l.add("plaza", fountain, rng.v(), false);
+    let (fx, fy) = ((fountain[0] + fountain[2]) / 2.0, (fountain[1] + fountain[3]) / 2.0);
+    l.add("fountain", [fx - 4.0, fy - 4.0, fx + 4.0, fy + 4.0], rng.v(), true);
+    let guild = bx(96.0, 222.0, 140.0, 246.0);
+    l.add("hall", guild, rng.v(), true);
+    let tall = Fill { depth: (12.0, 14.0), width: (8.0, 13.0), block: (44.0, 76.0), back: 2.0, side: 0.0, street: 10.0, lane: 8.0, gap: 0.0, setback: 0.0, open: "", paved: true };
+    let keep_se = [around, [close[0] - 9.0, close[1] - 9.0, close[2] + 9.0, close[3] + 9.0], [fountain[0] - 3.0, fountain[1] - 3.0, fountain[2] + 3.0, fountain[3] + 3.0], [guild[0] - 8.0, guild[1] - 8.0, guild[2] + 8.0, guild[3] + 8.0]];
+    fill(l, rng, se, false, &tall, &keep_se, &mut streets);
+
+    // The craftsmen's quarter, its rows running the other way, round the market.
+    l.add("district_craft", sw, rng.v(), false);
+    let market = bx(-236.0, 104.0, -150.0, 176.0);
+    l.add("plaza", market, rng.v(), false);
+    let (hx, hy) = at(-193.0, 140.0);
+    l.add("hall", [hx - 17.0 * k, hy - 11.0 * k, hx + 17.0 * k, hy + 11.0 * k], rng.v(), true); // the market hall
+    let craft = Fill { depth: (11.0, 13.0), width: (9.0, 16.0), block: (40.0, 70.0), back: 5.0, side: 0.0, street: 9.0, lane: 7.0, gap: 0.1, setback: 1.5, open: "", paved: true };
+    let keep_sw = [around, [market[0] - 3.0, market[1] - 3.0, market[2] + 3.0, market[3] + 3.0]];
+    fill(l, rng, sw, true, &craft, &keep_sw, &mut streets);
+
+    // The Liberties.
+    l.add("district_slum", nw, rng.v(), false);
+    let yard = bx(-226.0, -214.0, -186.0, -178.0);
+    l.add("plaza", yard, rng.v(), false);
+    let (gx, gy) = ((yard[0] + yard[2]) / 2.0, (yard[1] + yard[3]) / 2.0);
+    l.add("gallows", [gx - 2.5, gy - 2.5, gx + 2.5, gy + 2.5], rng.v(), true);
+    let poor = Fill { depth: (7.5, 10.0), width: (6.0, 10.0), block: (26.0, 52.0), back: 1.5, side: 0.0, street: 5.5, lane: 4.5, gap: 0.14, setback: 2.2, open: "ruin", paved: false };
+    let keep_nw = [around, [yard[0] - 2.0, yard[1] - 2.0, yard[2] + 2.0, yard[3] + 2.0]];
+    fill(l, rng, nw, false, &poor, &keep_nw, &mut streets);
+    // One paved way through it, from the west avenue up to the yard and on to the north wall's street.
+    push_street(&mut streets, (gx, cy - a), (gx, cy - ring), &[]);
     (plaza, streets)
 }
 
@@ -1052,6 +1295,8 @@ pub struct Params {
     pub size: f32,
     pub seed: u64,
     pub city: bool,
+    /// How the city is laid out inside its wall: 1 a grid of terraces (`city`), 2 districts (`city_districts`).
+    pub city_plan: u32,
     /// How many of each thing to lay out, as a multiple of the usual amount for the size (1 = usual, 0 = none).
     pub villages: f32,
     pub forts: f32,
@@ -1110,7 +1355,7 @@ const ADDABLE: [(&str, bool); 9] =
 
 impl Default for Params {
     fn default() -> Self {
-        Params { size: 2048.0, seed: 1, city: true, villages: 1.0, forts: 1.0, crags: 1.0, lakes: 1.0, rivers: None, forest: 1.0, hills: 1.0, detail: 0.0, tarns: 0.0, drama: 0.0, keep: Vec::new(), roads: true, coast: Vec::new(), courses: Vec::new(), settlements: Vec::new(), edits: Vec::new() }
+        Params { size: 2048.0, seed: 1, city: true, city_plan: 1, villages: 1.0, forts: 1.0, crags: 1.0, lakes: 1.0, rivers: None, forest: 1.0, hills: 1.0, detail: 0.0, tarns: 0.0, drama: 0.0, keep: Vec::new(), roads: true, coast: Vec::new(), courses: Vec::new(), settlements: Vec::new(), edits: Vec::new() }
     }
 }
 
@@ -1133,6 +1378,9 @@ impl Params {
         }
         if let Some(b) = v.get("city") {
             p.city = b.as_bool().ok_or("city must be true or false")?;
+        }
+        if let Some(n) = v.get("city_plan") {
+            p.city_plan = n.as_u64().filter(|n| (1..=2).contains(n)).ok_or("city_plan is 1 (a grid) or 2 (districts)")? as u32;
         }
         if let Some(b) = v.get("roads") {
             p.roads = b.as_bool().ok_or("roads must be true or false")?;
@@ -1201,7 +1449,7 @@ impl Params {
                 Edit::Add(t, b) => json!({ "add": { "t": t, "b": [r1(b[0]), r1(b[1]), r1(b[2]), r1(b[3])] } }),
             })
             .collect();
-        json!({
+        let mut r = json!({
             "size": self.size, "seed": self.seed, "city": self.city, "villages": self.villages, "forts": self.forts, "crags": self.crags,
             "lakes": self.lakes, "rivers": self.rivers, "forest": self.forest, "hills": self.hills, "detail": self.detail, "tarns": self.tarns, "drama": self.drama, "roads": self.roads, "edits": edits,
             "keep": self.keep.iter().map(|b| json!([r1(b[0]), r1(b[1]), r1(b[2]), r1(b[3])])).collect::<Vec<_>>(),
@@ -1213,7 +1461,11 @@ impl Params {
                 if let Some(n) = &s.name { o["name"] = json!(n); }
                 o
             }).collect::<Vec<_>>(),
-        })
+        });
+        if self.city_plan != 1 {
+            r["city_plan"] = json!(self.city_plan);
+        }
+        r
     }
 }
 
@@ -1313,7 +1565,15 @@ pub fn build(p: &Params) -> Generated {
             (cx, cy) = s.at;
             side = s.side.unwrap_or(side);
         }
-        let (plaza, streets) = city(&mut l, &mut rng, cx, cy, side);
+        let (plaza, streets) = if p.city_plan >= 2 && side >= 480.0 {
+            // The old plan is still drawn, on a sheet thrown away, so the seed's stream goes on from where it
+            // always has and everything outside the walls stands where it stood; the districts have their own.
+            let mut scrap = Layout { size, things: Vec::new(), coast: None, courses: Vec::new() };
+            city(&mut scrap, &mut rng, cx, cy, side);
+            city_districts(&mut l, &mut Rng(p.seed ^ 0xC17E_D157), cx, cy, side)
+        } else {
+            city(&mut l, &mut rng, cx, cy, side)
+        };
         city_at = Some((cx, cy, side / 2.0, plaza, streets));
     }
     let mut streets = Vec::new();
@@ -1830,6 +2090,46 @@ mod tests {
             out.extend((0..=n).map(|k| (w[0].0 + (w[1].0 - w[0].0) * k as f32 / n as f32, w[0].1 + (w[1].1 - w[0].1) * k as f32 / n as f32)));
         }
         out
+    }
+
+    #[test]
+    fn a_city_of_districts_changes_nothing_outside_its_wall() {
+        let r = json!({ "size": 4096, "seed": 7, "villages": 0.5, "settlements": [{ "t": "city", "at": [2000, 2000], "side": 600 }] });
+        let grid = generate(&Params::from_recipe(&r).unwrap());
+        let mut r2 = r.clone();
+        r2["city_plan"] = json!(2);
+        let plan = Params::from_recipe(&r2).unwrap();
+        assert_eq!(plan.recipe()["city_plan"], 2);
+        let made = generate(&plan);
+        let (a, b) = (grid, made);
+        let inside = |o: &Value| o["b"].as_array().is_some_and(|b| b[0].as_f64().unwrap() > 1690.0 && b[2].as_f64().unwrap() < 2310.0 && b[1].as_f64().unwrap() > 1690.0 && b[3].as_f64().unwrap() < 2310.0);
+        let outside = |w: &Value| w["objects"].as_array().unwrap().iter().filter(|o| !inside(o)).cloned().collect::<Vec<_>>();
+        assert_eq!(outside(&a), outside(&b), "the country is as it was");
+        let objs: Vec<&Value> = b["objects"].as_array().unwrap().iter().filter(|o| inside(o)).collect();
+        let count = |t: &str| objs.iter().filter(|o| o["t"] == t).count();
+        assert!(count("house") > 500, "{} houses", count("house"));
+        assert_eq!((count("cathedral"), count("castle"), count("monument"), count("gallows"), count("fountain")), (1, 1, 1, 1, 1));
+        assert_eq!(count("hall"), 4);
+        for d in ["district_citadel", "district_noble", "district_merchant", "district_close", "district_craft", "district_slum"] {
+            assert_eq!(count(d), 1, "{d}");
+        }
+        // Nothing solid stands in anything else solid (towers sit on their walls, as they always have).
+        let solid: Vec<(String, [f64; 4])> = objs.iter().filter(|o| o["solid"] == true).map(|o| {
+            let b = o["b"].as_array().unwrap();
+            (o["t"].as_str().unwrap().to_string(), [b[0].as_f64().unwrap(), b[1].as_f64().unwrap(), b[2].as_f64().unwrap(), b[3].as_f64().unwrap()])
+        }).collect();
+        for (i, (ta, x)) in solid.iter().enumerate() {
+            for (tb, y) in &solid[i + 1..] {
+                if ta == "tower" || tb == "tower" || (ta == "wall" && tb == "wall") {
+                    continue;
+                }
+                assert!(!(x[0] < y[2] - 0.01 && x[2] > y[0] + 0.01 && x[1] < y[3] - 0.01 && x[3] > y[1] + 0.01), "{ta} {x:?} stands in {tb} {y:?}");
+            }
+        }
+        // The square is where it was, and open but for the monument.
+        let sq = objs.iter().find(|o| o["t"] == "square").unwrap()["b"].as_array().unwrap().iter().map(|n| n.as_f64().unwrap()).collect::<Vec<_>>();
+        assert_eq!(sq, vec![1928.0, 1928.0, 2072.0, 2072.0]);
+        assert!(!solid.iter().any(|(t, x)| t != "monument" && x[0] < sq[2] && x[2] > sq[0] && x[1] < sq[3] && x[3] > sq[1]));
     }
 
     #[test]

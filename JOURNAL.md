@@ -38,6 +38,16 @@ first.
 
 ## Done
 
+- **2026-12-04 A capital of districts, and ground that varies.** Áth Cliath was 942 identical red-roofed terraces
+  on a grid round a small castle. The recipe's `city_plan: 2` lays it out in districts inside the same wall (the
+  country outside is unchanged: 8 bushes of 3.4 million objects): a citadel with a great keep and donjon in the
+  north-east, the upper town of tall pale stone houses in gardens with a park, the cathedral (spire, buttresses,
+  coloured glass) in its close, the merchants' tall terraces of many colours round a fountain square and guildhall,
+  the craftsmen's quarter round a market and its hall, and the Liberties: low dark houses on crooked earth lanes,
+  fallen-in plots, no lanterns, a gallows yard. Each is a place of its own; the Liberties are not safe (footpads,
+  bruisers after dark, the cutpurses' den), nobles, castle guards and priests walk the others. The square has a
+  monument in place of the castle. Paving is laid three ways in stretches, toned, worn and mossed, and the meadow
+  has bleached and damp stretches, bare earth and washes of flowers, so no ground is one sheet.
 - **2026-12-04 Smooth on a laptop, and the rest of the list.** Full screen on an M1's Retina display the city ran
   at 9 frames a second. Measured from one character standing still (`--identity`, `--perf`): shadows, effects and
   detail made no difference, half the resolution trebled it, so it was the cost of each pixel, and over half of

@@ -3687,4 +3687,15 @@ mod tests {
         w.events.clear();
         assert_eq!(g.build().unwrap().defs.content_hash(), w.build().unwrap().defs.content_hash());
     }
+
+    /// The game files shipped as seeds build: what a content script wrote is what the server will take.
+    #[test]
+    fn the_seeds_build() {
+        for seed in ["seed", "hibernia-65536"] {
+            let path = format!("{}/../../deploy/{seed}/game.json", env!("CARGO_MANIFEST_DIR"));
+            let Ok(text) = std::fs::read_to_string(&path) else { continue };
+            let file = GameFile::from_json(&text).unwrap_or_else(|e| panic!("{seed}: {e}"));
+            file.build().unwrap_or_else(|e| panic!("{seed}: {e}"));
+        }
+    }
 }

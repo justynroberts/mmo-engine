@@ -200,6 +200,7 @@ def main():
     clear_towns(g, towns)
     move_stones(g, terrain)
     gate_stones(g)
+    capital(g)
 
     # ---- achievements
     have = {a["name"] for a in g.get("achievements", [])}
@@ -896,6 +897,98 @@ def clear_towns(g, towns):
         keep = [h for h in homes if not on_town(h)]
         if keep and len(keep) < len(homes):
             a["home"], a["homes"] = keep[0], keep[1:]
+
+
+# The capital's districts (worldgen `city_districts`, 600 across): [name, title, east, south, reach, safe, sound,
+# music], east and south from the middle of its square. The square itself is the start place.
+DISTRICTS = [
+    ("na saoirsi", "Na Saoirsí", -160.0, -160.0, 105.0, False, "night", "eerie"),
+    ("an baile uachtarach", "An Baile Uachtarach", 62.0, -175.0, 88.0, True, "town", "capital"),
+    ("an caislean", "An Caisleán", 198.0, -206.0, 84.0, True, "fire", "capital"),
+    ("clos na hardeaglaise", "Clós na hArdeaglaise", 190.0, 143.0, 62.0, True, "holy", "holy"),
+    ("sraid na gceannaithe", "Sráid na gCeannaithe", 120.0, 215.0, 70.0, True, "market", "city"),
+    ("ceathru na gceardaithe", "Ceathrú na gCeardaithe", -165.0, 165.0, 110.0, True, "market", "city"),
+]
+SURNAMES = ["Byrne", "Kavanagh", "Walsh", "Murphy", "Kelly", "O'Brien", "Ryan", "O'Neill", "Doyle", "Gallagher", "Quinn", "Brennan", "Flynn", "Nolan"]
+
+
+def capital(g):
+    """Áth Cliath's districts as places of their own, set every run: the upper town, the citadel, the cathedral's
+    close, the merchants' and the craftsmen's quarters are safe; the Liberties are not. Footpads wait in its lanes
+    (level 3, and they run from the Watch), bruisers come out after dark (level 6), and the city's cutpurses live
+    there. Nobles walk the upper town, the castle has its guard (who go for a footpad on sight), the close its
+    clergy."""
+    pos = {p["name"]: p for p in g["places"]}
+    start = pos.get(g.get("start_place") or "")
+    if start is None:
+        return
+    for name, title, dx, dy, r, safe, sound, music in DISTRICTS:
+        p = pos.get(name)
+        if p is None:
+            p = {"name": name}
+            g["places"].append(p)
+            pos[name] = p
+        p.update({"x": round(start["x"] + dx, 1), "y": round(start["y"] + dy, 1), "r": r, "title": title, "sound": sound, "music": music})
+        if safe:
+            p["safe"] = True
+        else:
+            p.pop("safe", None)
+    arch = {a["name"]: a for a in g["archetypes"]}
+    coin = g.get("currency") if any(i["name"] == g.get("currency") for i in g["items"]) else None
+    # A farm that was laid on a house inside the walls (the old grid's corner) is no farm now: its folk and flocks
+    # keep their other homes.
+    used = json.dumps(g.get("quests", []), ensure_ascii=False)
+    inside = [p["name"] for p in g["places"] if p["name"].startswith("feirm ") and abs(p["x"] - start["x"]) < 300 and abs(p["y"] - start["y"]) < 300
+              and '"%s"' % p["name"] not in used]
+    for a in g["archetypes"]:
+        homes = [h for h in [a.get("home")] + (a.get("homes") or []) if h]
+        keep = [h for h in homes if h not in inside]
+        if keep and len(keep) < len(homes):
+            a["home"], a["homes"] = keep[0], keep[1:]
+    still = {h for a in g["archetypes"] for h in [a.get("home")] + (a.get("homes") or [])}
+    g["places"] = [p for p in g["places"] if p["name"] not in inside or p["name"] in still]
+    def put(a):
+        if a["name"] in arch:
+            arch[a["name"]].update(a)
+        else:
+            g["archetypes"].append(a)
+            arch[a["name"]] = a
+    put({"name": "ropaire", "title": "Footpad", "color": "#3d3a40", "count": 14, "behaviour": "chase", "speed_mult": 1.05, "sight": 16.0,
+         "attack": "buille", "attrs": {}, "home": "na saoirsi", "homes": [], "level": 3, "xp": kill_xp(3), "loot": "creach iseal", "respawn_secs": 180.0,
+         "rules": [{"when": {"kind": "sees_kind", "bot": "watchman", "within": 10.0}, "then": {"kind": "flee"}},
+                   {"when": {"kind": "sees_kind", "bot": "garda an chaisleain", "within": 12.0}, "then": {"kind": "flee"}}],
+         "drops": [{"item": coin, "chance_pct": 70.0, "min": 2, "max": 6}] if coin else [],
+         "names": ["Ned", "Black Tom", "Scar", "Lefty", "Mags", "Crow", "Finn", "Rua", "Dall", "Snag"], "surnames": SURNAMES})
+    put({"name": "bulai", "title": "Bruiser", "color": "#2c2a30", "count": 5, "behaviour": "chase", "speed_mult": 0.95, "sight": 20.0,
+         "attack": "buille", "attrs": {"health": 220.0}, "home": "na saoirsi", "homes": [], "level": 6, "xp": kill_xp(6), "loot": "creach iseal", "respawn_secs": 600.0,
+         "rules": [{"when": {"kind": "during", "parts": ["dawn", "day"]}, "then": {"kind": "indoors"}}],
+         "drops": [{"item": coin, "chance_pct": 90.0, "min": 6, "max": 14}] if coin else [],
+         "names": ["Big Con", "The Hammer", "Mad Sweeney", "Bull", "Red Hugh"], "surnames": SURNAMES})
+    put({"name": "uasal", "title": "Noble", "color": "#7a4f9a", "count": 16, "behaviour": "wander", "speed_mult": 0.6, "sight": 20.0, "attack": None,
+         "attrs": {}, "home": "an baile uachtarach", "homes": [],
+         "rules": [{"when": {"kind": "weather", "names": ["baisteach"]}, "then": {"kind": "indoors"}},
+                   {"when": {"kind": "during", "parts": ["night"]}, "then": {"kind": "indoors"}},
+                   {"when": {"kind": "sees", "who": "player", "within": 9.0}, "then": {"kind": "chat", "lines": [
+                       "Mind the roses, if you please.", "You've the look of the road about you.", "I never go west of the square after dark. Nobody should.",
+                       "The Bishop preaches Sunday. Half the town will be there.", "They say the King's hall has forty hearths."]}}],
+         "names": ["Aoife", "Niamh", "Cormac", "Tadhg", "Gráinne", "Fergus", "Sorcha", "Lorcan"], "surnames": ["de Búrca", "Mac Murchadha", "Ó Tuathail", "FitzGerald", "de Lacy", "Ó Broin"]})
+    put({"name": "garda an chaisleain", "title": "Castle Guard", "color": "#8a2f2f", "count": 14, "behaviour": "wander", "speed_mult": 0.7, "sight": 35.0,
+         "attack": "buille", "attrs": {"health": 260.0}, "home": "an caislean", "homes": [], "level": 8,
+         "rules": [{"when": {"kind": "sees_kind", "bot": "ropaire", "within": 35.0}, "then": {"kind": "attack"}},
+                   {"when": {"kind": "sees_kind", "bot": "bulai", "within": 35.0}, "then": {"kind": "attack"}},
+                   {"when": {"kind": "sees", "who": "player", "within": 10.0}, "then": {"kind": "chat", "lines": [
+                       "State your business in the castle.", "The King's peace holds here.", "Keep out of the Liberties unless you can handle yourself."]}}],
+         "names": ["Dermot", "Brian", "Conn", "Eoin", "Ruairí", "Seán"], "surnames": SURNAMES})
+    put({"name": "sagart", "title": "Priest", "color": "#e8e2d0", "count": 5, "behaviour": "wander", "speed_mult": 0.55, "sight": 20.0, "attack": None,
+         "attrs": {}, "home": "clos na hardeaglaise", "homes": [],
+         "rules": [{"when": {"kind": "during", "parts": ["night"]}, "then": {"kind": "indoors"}},
+                   {"when": {"kind": "sees", "who": "player", "within": 9.0}, "then": {"kind": "chat", "lines": [
+                       "God be with you on the road.", "The cathedral was two hundred years in the building.", "Pray for those who went into the Liberties and did not come out."]}}],
+         "names": ["Columba", "Malachy", "Ciarán", "Brendan", "Laurence"], "surnames": ["Ó Tuathail", "Ó Dálaigh", "Mac Aodha"]})
+    # The cutpurses work the square and go to ground in the Liberties.
+    cut = arch.get("gadai")
+    if cut is not None and "na saoirsi" not in ([cut.get("home")] + (cut.get("homes") or [])):
+        cut["homes"] = (cut.get("homes") or []) + ["na saoirsi"]
 
 
 # Where Áth Cliath's travel stones stand: near the edge of its square (144 across, a castle in the middle), each on

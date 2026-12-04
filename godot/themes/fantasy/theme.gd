@@ -29,6 +29,7 @@ var meshes := {}             # path -> Mesh, pulled out of the glTF pieces once
 var _built_bodies := 0       # how many KayKit characters were made (for the smoke test)
 const LifeScript := preload("res://themes/fantasy/life.gd")
 const TownsScript := preload("res://themes/fantasy/towns.gd")
+const CityScript := preload("res://themes/fantasy/city.gd")
 const LandScript := preload("res://themes/fantasy/land.gd")
 const InteriorsScript := preload("res://themes/fantasy/interiors.gd")
 const RegionsScript := preload("res://themes/fantasy/regions.gd")
@@ -42,6 +43,7 @@ var grass: MultiMeshInstance3D  # themes/fantasy/grass.gd, round the player (nul
 var air: Node3D                 # themes/fantasy/air.gd: mist, haze and wisps between the weathers
 var _here := Vector2.ZERO        # where we are, for the air
 var towns = TownsScript.new()     # every settlement's look and trade (towns.gd)
+var city = CityScript.new()       # the capital's great buildings and open places (city.gd)
 var land = LandScript.new()       # cold north, wet and wooded ground, fields, road junctions (land.gd)
 var regions = RegionsScript.new() # Hibernia's regions and named places, and their pieces (regions.gd)
 var _season := ""                 # the season the world is in (set_season): autumn turns the low country's trees
@@ -235,6 +237,15 @@ void fragment() {
 	c = mix(c, vec3(0.44, 0.36, 0.23), smoothstep(0.62, 0.78, fbm(q / 18.0 + 7.0)) * 0.45);
 	// Clover and darker sward in drifts, so the meadow is never one flat green.
 	c = mix(c, vec3(0.30, 0.50, 0.22), smoothstep(0.58, 0.72, fbm(q / 6.0 + 21.0)) * 0.35);
+	// And never one field wide either: sun-bleached pasture and deep damp sward by the furlong, lighter and darker
+	// by the stone's throw, and drifts of buttercup and daisy seen as a wash of colour.
+	float big = fbm(q / 210.0 + 40.0);
+	c = mix(c, c * vec3(1.14, 1.05, 0.76), smoothstep(0.5, 0.68, big) * 0.65);
+	c = mix(c, c * vec3(0.74, 0.90, 0.84), smoothstep(0.5, 0.32, big) * 0.65);
+	c *= mix(0.8, 1.16, smoothstep(0.3, 0.7, fbm(q / 47.0 + 12.0)));
+	c = mix(c, vec3(0.47, 0.40, 0.27), smoothstep(0.7, 0.8, fbm(q / 27.0 + 70.0)) * 0.5); // bare, scuffed earth
+	float drift = smoothstep(0.6, 0.74, fbm(q / 9.0 + 60.0));
+	c = mix(c, mix(vec3(0.80, 0.74, 0.28), vec3(0.86, 0.86, 0.80), step(0.5, n(q / 30.0 + 3.0))), drift * 0.3 * step(0.45, n(q * 1.9)));
 	// High ground in the warm south: heath and dry gold.
 	float up = smoothstep(17.0 * world_relief, 27.0 * world_relief, wp.y + 4.0 * n(q * 0.05)) * (1.0 - cold);
 	if (up > 0.0) {
@@ -383,12 +394,43 @@ void fragment() {
 		if (road > 0.0) {
 			vec3 dirt = vec3(0.52, 0.43, 0.30) * (0.86 + 0.22 * fbm(q * 0.9)) * (0.92 + 0.12 * n(q * 3.0));
 			dirt = mix(dirt, vec3(0.47, 0.44, 0.39) * (0.86 + 0.22 * fbm(q * 0.9)), cold * 0.6);
-			vec2 cq = q * vec2(1.25, 1.6);
-			cq.x += 0.5 * floor(cq.y);
-			vec2 cf = abs(fract(cq) - 0.5);
-			float stone = smoothstep(0.5, 0.38, max(cf.x, cf.y));
-			vec3 cob = mix(vec3(0.27, 0.26, 0.24), vec3(0.55, 0.53, 0.49) * (0.8 + 0.35 * h(floor(cq))), stone);
-			c = mix(c, mix(dirt, cob, smoothstep(0.4, 0.6, lm.g)), road);
+			float paved = smoothstep(0.35, 0.6, lm.g + 0.3 * (n(q * 0.45 + 8.0) - 0.5));
+			vec3 pave = dirt;
+			if (paved > 0.0) {
+				// Paving is never one sheet: it is laid three ways in stretches a street or so long (cobbles, big
+				// flags, small setts set aslant), lighter and darker by the stretch, each stone its own shade with
+				// the odd russet or blue one, worn through to the bed in patches, moss and grass in the joints
+				// where few walk.
+				float lay = fbm(q / 46.0 + 3.0);
+				float tone = fbm(q / 23.0 + 17.0);
+				vec2 warp = 0.35 * vec2(n(q * 0.21 + 2.0), n(q * 0.21 + 9.0));
+				vec2 cq = (q + warp) * vec2(1.25, 1.6);
+				cq.x += 0.5 * floor(cq.y);
+				vec2 cf = abs(fract(cq) - 0.5);
+				float stone = smoothstep(0.5, 0.38, max(cf.x, cf.y));
+				float sh = h(floor(cq));
+				vec3 tint = sh > 0.965 ? vec3(0.58, 0.47, 0.40) : (sh < 0.03 ? vec3(0.45, 0.48, 0.54) : vec3(0.55, 0.53, 0.49));
+				vec3 cob = mix(vec3(0.27, 0.26, 0.24), tint * (0.74 + 0.4 * sh), stone);
+				vec2 fq = (q + warp) * vec2(0.42, 0.6);
+				fq.x += 0.5 * floor(fq.y);
+				vec2 ff = abs(fract(fq) - 0.5);
+				float slab = smoothstep(0.5, 0.465, max(ff.x, ff.y));
+				vec3 flags = mix(vec3(0.30, 0.29, 0.27), vec3(0.62, 0.60, 0.56) * (0.8 + 0.3 * h(floor(fq) + 7.0)) * (0.93 + 0.14 * n(q * 2.3)), slab);
+				vec2 sq2 = vec2(q.x + q.y, q.x - q.y) * 1.35;
+				vec2 sf = abs(fract(sq2) - 0.5);
+				float sett = smoothstep(0.5, 0.4, max(sf.x, sf.y));
+				vec3 setts = mix(vec3(0.25, 0.23, 0.21), vec3(0.50, 0.45, 0.40) * (0.75 + 0.4 * h(floor(sq2) + 3.0)), sett);
+				float joint = 1.0 - mix(mix(sett, stone, smoothstep(0.38, 0.44, lay)), slab, smoothstep(0.54, 0.6, lay));
+				pave = mix(mix(setts, cob, smoothstep(0.38, 0.44, lay)), flags, smoothstep(0.54, 0.6, lay));
+				pave *= 0.78 + 0.44 * tone;
+				pave = mix(pave, vec3(0.31, 0.30, 0.29), smoothstep(0.6, 0.8, fbm(q / 6.0 + 50.0)) * 0.35); // stains and soot
+				float worn = smoothstep(0.6, 0.76, fbm(q / 11.0 + 31.0));
+				pave = mix(pave, dirt * 0.92, worn * 0.6);
+				float green = joint * smoothstep(0.5, 0.68, fbm(q / 8.0 + 5.0)) + worn * smoothstep(0.55, 0.7, n(q * 0.9 + 4.0)) * 0.5;
+				pave = mix(pave, vec3(0.30, 0.42, 0.20), clamp(green, 0.0, 1.0) * 0.6);
+				pave = mix(dirt, pave, paved);
+			}
+			c = mix(c, pave, road);
 		}
 	}
 	// Snow on high ground, coming down far lower in the north, and lying in drifts on the level up there.
@@ -867,8 +909,11 @@ func build_cell(cx: int, cy: int) -> Node3D:
 					node.add_child(_house_windows(o["b"], float(o.get("y", 0.0))))
 				if _chimney_at != Vector3.INF:
 					chimneys.append(_chimney_at + Vector3(0, float(o.get("y", 0.0)), 0))
-				# Every third house hangs a lantern by its south wall.
-				if absi(int(o.get("v", 0))) % 3 == 0:
+				# Every third house hangs a lantern by its south wall (a district of the capital its own share: the
+				# upper town every other, the Liberties none).
+				var hb: Array = o["b"]
+				var every := int(towns.at(Vector2((float(hb[0]) + float(hb[2])) / 2.0, (float(hb[1]) + float(hb[3])) / 2.0)).get("lanterns", 3))
+				if every > 0 and absi(int(o.get("v", 0))) % every == 0:
 					var b: Array = o["b"]
 					var at := Vector3((float(b[0]) + float(b[2])) / 2.0, 0.0, float(b[3]) + 0.35)
 					at.y = height(at.x, at.z) + 2.4
@@ -907,8 +952,10 @@ func build_cell(cx: int, cy: int) -> Node3D:
 				var b: Array = o["b"]
 				var at := Vector3((float(b[0]) + float(b[2])) / 2.0, 0.0, (float(b[1]) + float(b[3])) / 2.0)
 				at.y = height(at.x, at.z)
-				node.add_child(_campfire(at))
-				lights.append([at + Vector3(0, 1.2, 0), "fire"])
+				# (The capital's square has its monument there instead.)
+				if towns.districts.is_empty() or not towns.in_city(Vector2(at.x, at.z)):
+					node.add_child(_campfire(at))
+					lights.append([at + Vector3(0, 1.2, 0), "fire"])
 				_square_dress(o, batch)
 			"city":
 				pass # open ground: the heights already level it
@@ -917,7 +964,10 @@ func build_cell(cx: int, cy: int) -> Node3D:
 			"ford":
 				_ford(o, cx, cy, node, batch, lights) # the road's own ground under the water, with stepping stones
 			_:
-				if o.get("solid", false):
+				city.th = self
+				if city.build(o, node, batch, lights):
+					pass
+				elif o.get("solid", false):
 					node.add_child(block(o)) # a type this theme does not know: draw it plainly
 		pt += await cell_pause() # a town's cell is too much for one frame
 	pt = lap("cell objects", pt)
@@ -2210,9 +2260,11 @@ func map_area(area: Rect2, px: int, spread := false) -> Image:
 				else:
 					img.fill_rect(Rect2i(p, Vector2i(wide, wide)), dust.lerp(haze, 0.1))
 	# Built-up ground first (towns' streets, squares), then what stands on it: roofs, stone, walls, lakes.
-	var ground := {"city": Color(0.5, 0.47, 0.41), "square": Color(0.62, 0.58, 0.5)}
+	var ground := {"city": Color(0.5, 0.47, 0.41), "district_slum": Color(0.42, 0.37, 0.31), "square": Color(0.62, 0.58, 0.5), "plaza": Color(0.62, 0.58, 0.5),
+		"park": Color(0.36, 0.5, 0.3), "close": Color(0.38, 0.5, 0.32), "garden": Color(0.38, 0.5, 0.32)}
 	var standing := {"house": Color(0.5, 0.36, 0.3), "keep": Color(0.56, 0.54, 0.5), "castle": Color(0.56, 0.54, 0.5), "tower": Color(0.48, 0.46, 0.43),
-		"wall": Color(0.42, 0.4, 0.37), "crag": Color(0.46, 0.44, 0.4), "lake": water}
+		"wall": Color(0.42, 0.4, 0.37), "crag": Color(0.46, 0.44, 0.4), "lake": water, "cathedral": Color(0.7, 0.68, 0.62), "hall": Color(0.6, 0.5, 0.4),
+		"monument": Color(0.72, 0.7, 0.66), "fountain": Color(0.4, 0.55, 0.65)}
 	for pass_ in 2:
 		var colours: Dictionary = ground if pass_ == 0 else standing
 		for o in world.objects:
@@ -2765,6 +2817,9 @@ func _build_house(b: Array, base: float, v: int, batch: Dictionary, town: Dictio
 		town = towns.at(Vector2((float(b[0]) + float(b[2])) / 2.0, (float(b[1]) + float(b[3])) / 2.0))
 	var style: Dictionary = town["style"]
 	var pal: int = town["pal"]
+	if town.has("pals"): # a district of the capital: each house one of its colours
+		var pals: Array = town["pals"]
+		pal = int(pals[(absi(v) / 29) % pals.size()])
 	var built := "town" if grand else _kind_of(town)
 	if built != "town":
 		style = style.duplicate()
@@ -2798,7 +2853,7 @@ func _build_house(b: Array, base: float, v: int, batch: Dictionary, town: Dictio
 		if tower and built != "town":
 			grand = true # a tower house is of stone
 	var fl: Array = style["floors"]
-	var floors := 3 if tower else (2 if grand else int(fl[0]) + hsh % (int(fl[1]) - int(fl[0]) + 1))
+	var floors := 3 if tower else (2 if grand and not town.has("pals") else int(fl[0]) + hsh % (int(fl[1]) - int(fl[0]) + 1))
 	var door_side := rng.randi() % 4
 	# The settlement's style sets the odds; the house's own number makes the call, so neighbours differ: a plaster
 	# or stone ground floor, a round or flat door in the settlement's kind of frame, and on two-storey houses
@@ -3131,7 +3186,8 @@ func _square_dress(o: Dictionary, batch: Dictionary) -> void:
 	var on_ground := func(p: Vector2) -> Vector3: return Vector3(p.x, height(p.x, p.y), p.y)
 	for k in 3:
 		var a := TAU * k / 3.0 + rng.randf() * 0.5
-		_dress(dress, "Wood_Log_A", 1.6, on_ground.call(c + Vector2(cos(a), sin(a)) * 3.2), -a)
+		if towns.districts.is_empty() or not towns.in_city(c): # seats by the fire; the capital's square has none
+			_dress(dress, "Wood_Log_A", 1.6, on_ground.call(c + Vector2(cos(a), sin(a)) * 3.2), -a)
 	var stalls := mini(int(trade["stalls"]), int(minf(w, d) / 5.0))
 	var ring := minf(w, d) * 0.36
 	var goods: Array = trade["stall"]
@@ -3755,6 +3811,8 @@ func _keep(o: Dictionary, batch: Dictionary) -> Node3D:
 	# Storeys: towers and the castle stand tall, a curtain wall two high, a keep one or two.
 	var kind := String(o.get("t", "keep"))
 	var layers: int = {"tower": 4, "castle": 3, "wall": 2}.get(kind, 1 + hsh % 2)
+	if kind == "castle" and minf(x1 - x0, y1 - y0) > 40.0:
+		layers = 5 # the capital's great keep
 	var capped := kind == "tower"      # a tower ends in a slate cap, not a flat roof with stores on it
 	var top := 4.0 * layers
 	var node := Node3D.new()
@@ -3855,6 +3913,9 @@ func _keep(o: Dictionary, batch: Dictionary) -> Node3D:
 	roof.material_override = rm
 	node.add_child(roof)
 	_battlements(node, x0, y0, x1, y1, top)
+	if layers == 5:
+		city.th = self
+		city.donjon(o, node, top)
 	if capped:
 		# A slate cap set in from the battlements, and a pennant on its point.
 		var w := minf(x1 - x0, y1 - y0) - 1.6

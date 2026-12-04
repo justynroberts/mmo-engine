@@ -3026,7 +3026,7 @@ func _sync_ground() -> void:
 
 ## How tall each kind of building stands above its ground, for keeping the camera out of them (roughly the
 ## theme's: houses up to three floors and a roof, keeps one or two storeys, towers and the castle three).
-const CAM_TOPS := {"house": 11.0, "keep": 8.5, "tower": 18.0, "castle": 14.0, "wall": 9.0}
+const CAM_TOPS := {"house": 11.0, "keep": 8.5, "tower": 18.0, "castle": 14.0, "wall": 9.0, "cathedral": 24.0, "hall": 18.0, "monument": 14.0, "fountain": 5.0, "gallows": 6.0}
 var _cam_dist := -1.0   # how far out the camera is now (eased back out, pulled in at once)
 var _cam_pitch := 42.0  # and how steeply it looks down (tipped up over a roof in the way)
 
@@ -3045,7 +3045,11 @@ func _cam_reach(c: Vector3, dir: Vector3, want: float) -> float:
 				var t := String(o.get("t", ""))
 				if CAM_TOPS.has(t) and o.has("b"):
 					var b: Array = o["b"]
-					boxes.append([float(b[0]) - 0.6, float(b[1]) - 0.6, float(b[2]) + 0.6, float(b[3]) + 0.6, float(o.get("y", 0.0)) + float(CAM_TOPS[t])])
+					var top := float(CAM_TOPS[t])
+					if t == "house" and theme and "towns" in theme:
+						# The capital's tall quarters: houses of three and four storeys.
+						top = float({"noble": 22.0, "merchant": 22.0, "close": 17.0, "citadel": 17.0, "craft": 17.0}.get(theme.towns.district_at(Vector2((float(b[0]) + float(b[2])) / 2.0, (float(b[1]) + float(b[3])) / 2.0)), top))
+					boxes.append([float(b[0]) - 0.6, float(b[1]) - 0.6, float(b[2]) + 0.6, float(b[3]) + 0.6, float(o.get("y", 0.0)) + top])
 	if boxes.is_empty():
 		return want
 	var d := 1.5

@@ -312,7 +312,7 @@ func ground_map(cx: int, cy: int) -> PackedByteArray:
 		if not r.grow(3.0).intersects(cell):
 			continue
 		any = true
-		var paved: bool = towns.in_city(r.get_center())
+		var paved: bool = towns.in_city(r.get_center()) and not towns.earths.has(r)
 		var soft := 2.0 if paved else 5.0
 		var full := 1.0 if paved else 0.7
 		var worn := func(p: Vector2) -> float:
@@ -321,6 +321,25 @@ func ground_map(cx: int, cy: int) -> PackedByteArray:
 		stamp.call(r.grow(1.0), 0, worn)
 		if paved:
 			stamp.call(r.grow(1.0), 1, worn)
+	# The capital's green places are grass again (its park, gardens and the cathedral's close), and the Liberties'
+	# ground is trodden earth, not paving: taken back out of what the city's own ground laid down.
+	for wipe in [[towns.greens, [0, 1]], [towns.earths, [1]]]:
+		for g in wipe[0]:
+			var r: Rect2 = g
+			if not r.intersects(cell):
+				continue
+			var i0 := clampi(int((r.position.x - ox) / px), 0, n - 1)
+			var i1 := clampi(int((r.end.x - ox) / px), 0, n - 1)
+			var j0 := clampi(int((r.position.y - oy) / px), 0, n - 1)
+			var j1 := clampi(int((r.end.y - oy) / px), 0, n - 1)
+			for j in range(j0, j1 + 1):
+				for i in range(i0, i1 + 1):
+					var p := Vector2(ox + (i + 0.5) * px, oy + (j + 0.5) * px)
+					var edge := minf(minf(p.x - r.position.x, r.end.x - p.x), minf(p.y - r.position.y, r.end.y - p.y))
+					var keep := 1.0 - clampf((edge + 0.5) / 1.5, 0.0, 1.0)
+					for ch in wipe[1]:
+						var at := (j * n + i) * 4 + int(ch)
+						map[at] = int(map[at] * keep)
 	# Fields (g where there is no road): 0.5 for furrows along x, 1.0 along z. A world file's own fields go in the
 	# field map instead (field_map), which carries their crop and the angle of their furrows.
 	for f in ([] if world.farms else fields_in(cell)):

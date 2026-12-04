@@ -23,7 +23,38 @@ const PALETTES := [
 	{"name": "plum", "MI_RoundTiles": [Color(0.66, 0.46, 0.6), 0.0], "MI_Plaster": Color(1.0, 0.88, 0.86), "MI_WoodTrim": Color(0.6, 0.5, 0.5)},
 	{"name": "charcoal", "MI_RoundTiles": [Color(0.46, 0.46, 0.5), 0.0], "MI_Plaster": Color(0.82, 0.88, 1.0), "MI_WoodTrim": Color(0.44, 0.41, 0.41), "MI_UnevenBrick": Color(0.78, 0.8, 0.88)},
 	{"name": "sandstone", "MI_RoundTiles": [Color(1.05, 0.82, 0.62), 0.5], "MI_Plaster": Color(0.98, 0.9, 0.74), "MI_UnevenBrick": Color(1.05, 0.9, 0.7), "MI_Brick": Color(1.0, 0.86, 0.7)},
+	# The capital's own (villages draw only from the eight above: VILLAGE_PALETTES).
+	{"name": "grime", "MI_RoundTiles": [Color(0.5, 0.43, 0.38), 0.1], "MI_Plaster": Color(0.62, 0.57, 0.5), "MI_WoodTrim": Color(0.4, 0.36, 0.33), "MI_UnevenBrick": Color(0.66, 0.62, 0.58), "MI_Brick": Color(0.6, 0.52, 0.48)},
+	{"name": "soot", "MI_RoundTiles": [Color(0.4, 0.38, 0.4), 0.0], "MI_Plaster": Color(0.7, 0.62, 0.52), "MI_WoodTrim": Color(0.36, 0.33, 0.31), "MI_UnevenBrick": Color(0.6, 0.58, 0.56), "MI_Brick": Color(0.55, 0.5, 0.47)},
+	{"name": "limestone", "MI_RoundTiles": [Color(0.56, 0.66, 0.84), 0.0], "MI_Plaster": Color(1.04, 1.02, 0.96), "MI_WoodTrim": Color(0.7, 0.66, 0.6), "MI_UnevenBrick": Color(1.12, 1.08, 1.0), "MI_Brick": Color(1.1, 1.05, 0.98)},
+	{"name": "verdigris", "MI_RoundTiles": [Color(0.5, 0.8, 0.7), 0.0], "MI_Plaster": Color(1.02, 0.98, 0.9), "MI_WoodTrim": Color(0.66, 0.6, 0.54), "MI_UnevenBrick": Color(1.08, 1.02, 0.94)},
+	{"name": "claret", "MI_RoundTiles": Color(0.78, 0.36, 0.34), "MI_Plaster": Color(1.0, 0.93, 0.82), "MI_WoodTrim": Color(0.52, 0.4, 0.34), "MI_Brick": Color(1.0, 0.8, 0.74)},
+	{"name": "honey", "MI_RoundTiles": [Color(0.86, 0.6, 0.4), 0.4], "MI_Plaster": Color(1.0, 0.86, 0.6), "MI_WoodTrim": Color(0.68, 0.56, 0.44), "MI_UnevenBrick": Color(1.0, 0.92, 0.78)},
 ]
+const VILLAGE_PALETTES := 8
+
+## The capital's districts (worldgen `city_districts` marks each with a `district_<name>` box): how each builds, the
+## palettes its houses are painted from (each house one of them, so a street is of a kind without being of a
+## colour), what trade lies about its yards, and whether lanterns hang in its streets. The upper town and the
+## citadel build tall in pale stone under blue slate; the merchants in tall jettied terraces of every colour; the
+## craftsmen plainer, in timber and ochre; the Liberties low, dark and unlit.
+const DISTRICTS := {
+	"citadel": {"title": "An Caisleán", "pals": [10], "trade": "mining", "lanterns": 2,
+		"style": {"stone": 1.0, "round_door": 0.85, "timber_frame": false, "floors": [2, 3], "jetty": 0.0, "pitch": 1.1, "woodgrid": 0.0, "shutters_open": true, "fence": "metal", "paving": "Floor_Brick", "vines": 0.0, "balconies": false, "chimney": 1}},
+	"noble": {"title": "An Baile Uachtarach", "pals": [10, 10, 11, 1], "trade": "market", "lanterns": 2,
+		"style": {"stone": 1.0, "round_door": 0.85, "timber_frame": false, "floors": [3, 4], "jetty": 0.0, "pitch": 1.3, "woodgrid": 0.0, "shutters_open": true, "fence": "metal", "paving": "Floor_Brick", "vines": 0.35, "balconies": true, "chimney": 1}},
+	"close": {"title": "Clós na hArdeaglaise", "pals": [10, 1], "trade": "market", "lanterns": 2,
+		"style": {"stone": 1.0, "round_door": 0.85, "timber_frame": false, "floors": [2, 3], "jetty": 0.0, "pitch": 1.3, "woodgrid": 0.0, "shutters_open": true, "fence": "metal", "paving": "Floor_Brick", "vines": 0.35, "balconies": false, "chimney": 1}},
+	"merchant": {"title": "Sráid na gCeannaithe", "pals": [12, 0, 5, 13, 1, 7], "trade": "market", "lanterns": 2,
+		"style": {"stone": 0.7, "round_door": 0.5, "timber_frame": true, "floors": [3, 4], "jetty": 0.45, "pitch": 1.3, "woodgrid": 0.4, "shutters_open": true, "fence": "metal", "paving": "Floor_RedBrick", "vines": 0.15, "balconies": true, "chimney": 0}},
+	"craft": {"title": "Ceathrú na gCeardaithe", "pals": [4, 13, 0, 7], "trade": "mining", "lanterns": 3,
+		"style": {"stone": 0.35, "round_door": 0.15, "timber_frame": true, "floors": [2, 3], "jetty": 0.2, "pitch": 0.95, "woodgrid": 0.8, "shutters_open": true, "fence": "wood", "paving": "Floor_UnevenBrick", "vines": 0.0, "balconies": false, "chimney": 0}},
+	"slum": {"title": "Na Saoirsí", "pals": [8, 9, 8, 6], "trade": "fishing", "lanterns": 0,
+		"style": {"stone": 0.0, "round_door": 0.15, "timber_frame": true, "floors": [1, 2], "jetty": 0.45, "pitch": 0.8, "woodgrid": 0.8, "shutters_open": false, "fence": "none", "paving": "Floor_UnevenBrick", "vines": 0.0, "balconies": false, "chimney": 0}},
+}
+var districts: Array = [] # [{name, rect, town}], smallest first
+var earths: Array = []    # city ground worn to earth, not paved: the Liberties and its yard
+var greens: Array = []    # city ground left as grass: the park, gardens, the cathedral's close
 
 ## What lies about, by trade: [name, scale], a name being a Resource Bits file, or "d:" a Dungeon piece, "v:" a
 ## village one, "t:" a tool, "p:" a Fantasy Props one (theme.gd _dress_path). Yards draw a few from `yard`; one house in `work_every` is the
@@ -78,6 +109,9 @@ var grounds: Array = [] # every square's ground (Rect2), for the land to pave or
 func survey(world: RefCounted) -> void:
 	list.clear()
 	grounds.clear()
+	earths.clear()
+	greens.clear()
+	districts.clear()
 	_country.clear()
 	var squares: Array = []
 	var crags: Array = []
@@ -95,6 +129,24 @@ func survey(world: RefCounted) -> void:
 				grounds.append(Rect2(float(b[0]), float(b[1]), float(b[2]) - float(b[0]), float(b[3]) - float(b[1])))
 			"crag": crags.append(c)
 			"house": houses.append(c)
+			"park", "garden", "close":
+				greens.append(Rect2(float(b[0]), float(b[1]), float(b[2]) - float(b[0]), float(b[3]) - float(b[1])))
+			"plaza":
+				grounds.append(Rect2(float(b[0]), float(b[1]), float(b[2]) - float(b[0]), float(b[3]) - float(b[1])))
+			_:
+				if t.begins_with("district_") and DISTRICTS.has(t.trim_prefix("district_")):
+					var name := t.trim_prefix("district_")
+					var rect := Rect2(float(b[0]), float(b[1]), float(b[2]) - float(b[0]), float(b[3]) - float(b[1]))
+					var dd: Dictionary = DISTRICTS[name]
+					districts.append({"name": name, "rect": rect, "town": {"c": c, "r": rect.size.length() / 2.0, "v": absi(int(o.get("v", 0))), "trade": dd["trade"], "pal": int(dd["pals"][0]),
+						"pals": dd["pals"], "style": dd["style"], "kind": "town", "district": name, "lanterns": int(dd["lanterns"]), "describe": "%s (%s)" % [dd["title"], name]}})
+	districts.sort_custom(func(a, b): return (a["rect"] as Rect2).get_area() < (b["rect"] as Rect2).get_area())
+	if not districts.is_empty():
+		# A city of districts is paved from wall to wall, but for its green places and the Liberties' earth.
+		grounds.append(_city.grow(-9.0))
+	for d in districts:
+		if d["name"] == "slum":
+			earths.append(d["rect"])
 	# Houses by HOUSE_GRID square, so counting those round a square looks at its neighbours, not every house there is.
 	var grid := {}
 	for h in houses:
@@ -150,7 +202,17 @@ func in_city(p: Vector2) -> bool:
 	return _city.has_area() and _city.has_point(p)
 
 ## The settlement `p` is in, or the character of the farmsteads round it.
+## The capital's district `p` is in ("" outside them all).
+func district_at(p: Vector2) -> String:
+	for d in districts:
+		if (d["rect"] as Rect2).has_point(p):
+			return d["name"]
+	return ""
+
 func at(p: Vector2) -> Dictionary:
+	for d in districts:
+		if (d["rect"] as Rect2).has_point(p):
+			return d["town"]
 	var best: Dictionary = {}
 	var bd := INF
 	for s in list:
@@ -187,7 +249,7 @@ func _make(c: Vector2, r: float, v: int, trade: String, _world) -> Dictionary:
 	}
 	if trade == "fishing":
 		style["floors"] = [1, 2]
-	var pal := rng.randi() % PALETTES.size()
+	var pal := rng.randi() % VILLAGE_PALETTES
 	if cold_at.is_valid() and float(cold_at.call(c.y)) > 0.55:
 		pal = COLD_PALETTES[pal % COLD_PALETTES.size()] # the north builds in slate and dark stone, under moss
 	return {"c": c, "r": r, "v": v, "trade": trade, "pal": pal, "style": style,
