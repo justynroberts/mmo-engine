@@ -1073,6 +1073,7 @@ func _process(delta: float) -> void:
 			_hop_zone()
 		return
 	var t0 := Time.get_ticks_usec()
+	const ENTITY_MS := 6.0
 	var list: Array = net.entities()
 	var self_id: int = net.get_self_id()
 	var seen := {}
@@ -1081,6 +1082,11 @@ func _process(delta: float) -> void:
 		seen[id] = true
 		var mine := id == self_id
 		var look := _look_of(e, mine)
+		# Making a character is a few milliseconds each (its model, its face), and a crowd comes into view together
+		# in a town: past ENTITY_MS this frame the rest wait for the next ones (ourselves never).
+		var made_enough := not mine and Time.get_ticks_usec() - t0 > ENTITY_MS * 1000.0
+		if made_enough and (not ents.has(id) or String((ents[id] as Node3D).get_meta("look", "")) != look):
+			continue
 		if ents.has(id) and String((ents[id] as Node3D).get_meta("look", "")) != look:
 			# A class chosen (or seen for the first time): draw them as it.
 			var was: Node3D = ents[id]

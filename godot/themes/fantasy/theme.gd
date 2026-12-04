@@ -982,6 +982,11 @@ func build_cell(cx: int, cy: int) -> Node3D:
 	for key in batch:
 		var path := String(key).get_slice("#", 0)
 		var fresh := not meshes.has(path)
+		if fresh and cell_deadline > 0:
+			pt += await _piece_loaded(path)
+			# A piece's first drawing sets it up in the renderer (a Hibernia tree, ~30 ms): in a frame of its own.
+			cell_deadline = 1
+			pt += await cell_pause()
 		var m := _mesh_pal(path, int(String(key).get_slice("#", 1)) if String(key).contains("#") else 0)
 		pt = lap("cell load" if fresh else "cell palette", pt)
 		var f := path.get_file()
@@ -1966,6 +1971,9 @@ func _region_prop(t: String, v: int, x: float, y: float, s: float, turn: Basis, 
 func _snow_line(y: float) -> float:
 	return lerpf(30.0, 18.0, land.cold_at(y)) * maxf(1.0, world.height_top / 40.0)
 
+## Every body a character may have, once loaded (scene path -> PackedScene).
+var _bodies := {}
+
 ## You are the class you asked for (knight, barbarian, mage or rogue); everyone else is one of the mobs,
 ## chosen from the entity id so every client shows the same one.
 func entity_node(id: int, mine: bool, opts: Dictionary) -> Node3D:
@@ -1978,7 +1986,11 @@ func entity_node(id: int, mine: bool, opts: Dictionary) -> Node3D:
 		scene = kinds[id % kinds.size()] if not kinds.is_empty() else CHARS + "mob.tscn"
 	if not ResourceLoader.exists(scene):
 		return super.entity_node(id, mine, opts)
-	var c := (load(scene) as PackedScene).instantiate() as Node3D
+	if not _bodies.has(scene):
+		while not _thread_free():
+			OS.delay_msec(1)
+		_bodies[scene] = load(scene)
+	var c := (_bodies[scene] as PackedScene).instantiate() as Node3D
 	c.scale = Vector3.ONE * entity_scale
 	_built_bodies += 1
 	return c
@@ -2635,6 +2647,30 @@ func _prefetch() -> void:
 
 var _fetching := {}
 var _fetch_queue: Array[String] = []
+
+## While a cell is built over frames: wait (frames going by) for a piece it needs that has not finished loading,
+## asking it of the loader's thread now if it was still queued, instead of loading it on the main thread (a city's
+## cell found tens to hundreds of milliseconds of that in one frame). Returns how long it waited (microseconds).
+func _piece_loaded(path: String) -> int:
+	if meshes.has(path) or not ResourceLoader.exists(path):
+		return 0
+	var t := Time.get_ticks_usec()
+	if not _fetching.get(path, false):
+		while not _thread_free():
+			await get_tree().process_frame
+		if meshes.has(path):
+			return Time.get_ticks_usec() - t
+		if not _fetching.get(path, false):
+			_fetch_queue.erase(path)
+			if ResourceLoader.load_threaded_request(path) != OK:
+				return Time.get_ticks_usec() - t
+			_fetching[path] = true
+			_busy = path
+	while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		await get_tree().process_frame
+	if cell_deadline > 0:
+		cell_deadline = Time.get_ticks_usec() + int(BUILD_MS * 1000.0)
+	return Time.get_ticks_usec() - t
 
 ## The first mesh in a glTF piece, kept so each piece is loaded once and drawn with MultiMesh.
 func _mesh(path: String) -> Mesh:

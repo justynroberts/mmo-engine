@@ -38,6 +38,14 @@ first.
 
 ## Done
 
+- **2026-12-04 Fewer stalls streaming the city.** Cutting the sun's shadow in the capital gained nothing measurable
+  once the city had loaded (about 40 fps on Automatic either way). The stutter was the main thread: a cell needing a
+  piece still on the loader's thread loaded it there (`cell load`, up to 160 ms), and a new Hibernia tree's first
+  drawing (~30 ms) landed on top of the rest of a frame. A cell now waits for such a piece over frames
+  (`theme.gd` `_piece_loaded`) and gives a fresh piece a frame of its own; new characters are made at most ~6 ms a
+  frame (`main.gd` `ENTITY_MS`), and each body's scene is loaded once (`_bodies`). Cell stalls of 30 ms or more
+  while walking into the city: 13-117 a run before, 1-3 after.
+
 - **2026-12-04 Kinds of country.** The map was one green from coast to coast. Places now have a mood: lovely
   country (fair: brighter, richer light, pollen on the air, a meadow, glen or lake shore by every town), wild country
   (the lesser mountains and great lakes: greener, mistier), dangerous country (the strongest beasts' haunts, the
