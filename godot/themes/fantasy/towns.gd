@@ -73,9 +73,11 @@ var _country := {}     # stretch of country key -> farmstead character
 
 ## Look the world over once: its squares, and what is round each.
 const HOUSE_GRID := 110.0
+var grounds: Array = [] # every square's ground (Rect2), for the land to pave or wear bare
 
 func survey(world: RefCounted) -> void:
 	list.clear()
+	grounds.clear()
 	_country.clear()
 	var squares: Array = []
 	var crags: Array = []
@@ -88,7 +90,9 @@ func survey(world: RefCounted) -> void:
 		var c := Vector2((float(b[0]) + float(b[2])) / 2.0, (float(b[1]) + float(b[3])) / 2.0)
 		match t:
 			"city": _city = Rect2(float(b[0]), float(b[1]), float(b[2]) - float(b[0]), float(b[3]) - float(b[1]))
-			"square": squares.append([c, absi(int(o.get("v", 0)))])
+			"square":
+				squares.append([c, absi(int(o.get("v", 0)))])
+				grounds.append(Rect2(float(b[0]), float(b[1]), float(b[2]) - float(b[0]), float(b[3]) - float(b[1])))
 			"crag": crags.append(c)
 			"house": houses.append(c)
 	# Houses by HOUSE_GRID square, so counting those round a square looks at its neighbours, not every house there is.

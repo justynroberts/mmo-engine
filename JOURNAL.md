@@ -35,6 +35,15 @@ first.
 
 ## Done
 
+- **2026-12-03 Nothing hangs in the air.** Houses, keeps, towers and ponds hung over slopes (houses up to 8
+  units, a pond's water 11): the heights have a sample every 32 units on the 65,536 world, too few to hold the
+  level ground worldgen lays under a 10-unit house or the bowl of a 20-unit pond. The client now finishes the
+  ground itself (`world_data.gd` `height`): level under every building and easing out to the land round it, a
+  bowl under each pond, and round every lake a shore no lower than its water (a wandering beach inside, a bank
+  outside). `godot/tools/check_ground.gd` measures it: 0 of 23,698 buildings off their floor and 0 of 3,865 lakes
+  with water over the ground at their edge (were 2,235 and most). Also: the city's squares are paved and a
+  village's worn to bare earth (they were lawn), lake and crag rim rocks are the region's own stone, and the
+  picture has a little more contrast and colour and less haze.
 - **2026-12-03 One look, and Irish villages.** The older kits' cartoon trees (a cube among them) stood beside the
   pack's; now every tree, bush and rock in Hibernia is the pack's, with ferns, fungi and flowers at the trees'
   feet and sallow on the river banks. Three houses in five were three-storey towers with spires (any near-square

@@ -96,13 +96,150 @@ func add_boxes(list: Array) -> Array:
 
 func _index() -> void:
 	_cells.clear()
+	_pads.clear()
 	for i in objects.size():
 		var o: Dictionary = objects[i]
+		if has_heights and PADDED.has(o.get("t", "")):
+			var pb: Array = o["b"]
+			_pad([float(pb[0]), float(pb[1]), float(pb[2]), float(pb[3]), float(o.get("y", 0.0)), 14.0 if o["t"] == "city" else 8.0], 0, PAD_REACH)
 		var at := centre(o)
 		var k := key(int(floor(at.x / CELL)), int(floor(at.y / CELL)))
 		if not _cells.has(k):
 			_cells[k] = []
 		_cells[k].append(i)
+	if has_heights:
+		_index_lakes()
+
+## The heights have a sample every few tens of units on a big world: too few to hold the level ground under a
+## house or the bowl of a pond, which then hang over a slope. So the ground is finished here, as worldgen meant
+## it: level under each building and easing out to the land round it, a bowl under each small lake, and round
+## every lake a shore no lower than its water (a bank where the land falls away). Kept by 32-unit bucket.
+const PADDED := {"house": true, "keep": true, "tower": true, "castle": true, "wall": true, "city": true}
+const PAD_BUCKET := 32.0
+const PAD_REACH := 22.0   # how far a building's level ground can ease out (more the more the land differs)
+const LAKE_REACH := 30.0  # how far a lake's bank can run
+const POND := 80.0        # a lake narrower than this is a pond: the heights cannot hold its bowl
+var _pads := {}           # bucket -> [[x0, y0, x1, y1, base, least reach], ...] buildings
+var _shores := {}         # bucket -> [[x0, y0, x1, y1, base, pond], ...] lakes
+
+func _pad(p: Array, lake: int, reach: float, hollow := false) -> void:
+	var into := _shores if lake else _pads
+	for cx in range(int(floor((p[0] - reach) / PAD_BUCKET)), int(floor((p[2] + reach) / PAD_BUCKET)) + 1):
+		for cy in range(int(floor((p[1] - reach) / PAD_BUCKET)), int(floor((p[3] + reach) / PAD_BUCKET)) + 1):
+			# A big lake's middle is the heights' own: only its shore is looked at.
+			if hollow and cx * PAD_BUCKET > p[0] + 32.0 and (cx + 1) * PAD_BUCKET < p[2] - 32.0 and cy * PAD_BUCKET > p[1] + 32.0 and (cy + 1) * PAD_BUCKET < p[3] - 32.0:
+				continue
+			var k := key(cx, cy)
+			if not into.has(k):
+				into[k] = []
+			into[k].append(p)
+
+func _index_lakes() -> void:
+	_shores.clear()
+	var boxes := []
+	for l in lakes:
+		var b: Array = l["b"]
+		boxes.append([float(b[0]), float(b[1]), float(b[2]), float(b[3]), float(l["level"]) + 0.45, false])
+	# A pond stands alone: a narrow box against another is a strip of a bigger lake.
+	var by := {}
+	for p in boxes:
+		for c in _cells_over(Rect2(p[0], p[1], p[2] - p[0], p[3] - p[1]).grow(2.0)):
+			if not by.has(c):
+				by[c] = []
+			by[c].append(p)
+	for p in boxes:
+		if minf(p[2] - p[0], p[3] - p[1]) >= POND:
+			continue
+		var alone := true
+		for c in _cells_over(Rect2(p[0], p[1], p[2] - p[0], p[3] - p[1]).grow(2.0)):
+			for o in by[c]:
+				if not is_same(o, p) and o[0] < p[2] + 2.0 and o[2] > p[0] - 2.0 and o[1] < p[3] + 2.0 and o[3] > p[1] - 2.0:
+					alone = false
+		p[5] = alone
+	for p in boxes:
+		_pad(p, 1, LAKE_REACH, not p[5])
+
+## The ground as the heights give it, between samples.
+func raw_height(x: float, y: float) -> float:
+	var fx := clampf((x - _hx0) / _hcell, 0.0, float(_hw - 1))
+	var fy := clampf((y - _hy0) / _hcell, 0.0, float(_hh - 1))
+	var i := mini(int(fx), _hw - 2)
+	var j := mini(int(fy), _hh - 2)
+	var tx := fx - i
+	var ty := fy - j
+	var a := _heights[j * _hw + i]
+	var b := _heights[j * _hw + i + 1]
+	var c := _heights[(j + 1) * _hw + i]
+	var d := _heights[(j + 1) * _hw + i + 1]
+	return lerpf(lerpf(a, b, tx), lerpf(c, d, tx), ty)
+
+## Level ground under the buildings near (each weighing in by how near it is).
+func _levelled(list: Array, x: float, y: float, h: float) -> float:
+	var best := 0.0
+	var sum := 0.0
+	var total := 0.0
+	for p in list:
+		var dx := maxf(maxf(p[0] - x, x - p[2]), 0.0)
+		var dy := maxf(maxf(p[1] - y, y - p[3]), 0.0)
+		if dx == 0.0 and dy == 0.0 and p[5] < 14.0:
+			return p[4] # under a building the ground is its floor (the city's own ground gives way to its houses')
+		var reach := clampf(absf(h - p[4]) * 2.5, p[5], PAD_REACH)
+		var d := sqrt(dx * dx + dy * dy)
+		if d >= reach:
+			continue
+		var w := 1.0 - smoothstep(0.0, reach, d)
+		best = maxf(best, w)
+		sum += w * w * p[4]
+		total += w * w
+	return lerpf(h, sum / total, best) if total > 0.0 else h
+
+func _in_lake(list: Array, x: float, y: float, but: Array) -> bool:
+	for o in list:
+		if not is_same(o, but) and x > o[0] - 1.5 and x < o[2] + 1.5 and y > o[1] - 1.5 and y < o[3] + 1.5:
+			return true
+	return false
+
+## The shores of the lakes near: a pond's whole bowl, and for any lake ground at its box's edge no lower than the
+## water, sloping down into it on the inside and away as a bank on the outside.
+func _shored(list: Array, x: float, y: float, h: float) -> float:
+	for p in list:
+		var base: float = p[4]
+		var dx := maxf(p[0] - x, x - p[2])
+		var dy := maxf(p[1] - y, y - p[3])
+		if dx > LAKE_REACH or dy > LAKE_REACH:
+			continue
+		if p[5]:
+			# A pond: a box rounded well in at the corners, its shore wandering a little.
+			var hx: float = (p[2] - p[0]) / 2.0
+			var hy: float = (p[3] - p[1]) / 2.0
+			var short := minf(hx, hy)
+			var r := short * 0.8
+			var qx := absf(x - (p[0] + p[2]) / 2.0) - (hx - r)
+			var qy := absf(y - (p[1] + p[3]) / 2.0) - (hy - r)
+			var ins := r - Vector2(maxf(qx, 0.0), maxf(qy, 0.0)).length() - minf(maxf(qx, qy), 0.0)
+			ins -= minf(short * 0.2, 5.0) * (0.5 + 0.5 * sin(x * 0.23 + y * 0.11) * sin(y * 0.19 - x * 0.07))
+			if ins > 0.0:
+				return maxf(base - 3.0, base + 0.05 - 0.5 * ins)
+			if -ins < LAKE_REACH:
+				# (The water is drawn over the whole box: the bank falls away only outside it.)
+				var out := Vector2(maxf(dx, 0.0), maxf(dy, 0.0)).length()
+				h = clampf(h, base + 0.05 - maxf(0.0, out - 2.0) * 0.4, base + 0.05 - ins * 0.9)
+			continue
+		if dx <= 0.0 and dy <= 0.0:
+			# Inside a big lake: near an edge that is shore (not the join with the next strip), a beach at least,
+			# its waterline wandering a few units in from the box.
+			var ins := INF
+			if -dx < 14.0 and not _in_lake(list, (p[0] - 3.0) if x - p[0] < p[2] - x else (p[2] + 3.0), y, p):
+				ins = -dx
+			if -dy < 14.0 and not _in_lake(list, x, (p[1] - 3.0) if y - p[1] < p[3] - y else (p[3] + 3.0), p):
+				ins = minf(ins, -dy)
+			if ins < 14.0:
+				var wander := 3.0 + 2.5 * sin(x * 0.045 + y * 0.06) + 1.5 * sin(x * 0.17 - y * 0.13)
+				h = maxf(h, base + 0.05 - (ins - wander) * 0.5)
+		elif not _in_lake(list, x, y, p):
+			var d := Vector2(maxf(dx, 0.0), maxf(dy, 0.0)).length()
+			h = maxf(h, base + 0.05 - maxf(0.0, d - 2.0) * 0.4)
+	return h
 
 ## Each road segment goes in every cell it (with its width and a little more) reaches.
 func _index_roads() -> void:
@@ -194,21 +331,19 @@ func cells_in_use() -> Array:
 	all.merge(_points)
 	return all.keys()
 
-## Ground height, interpolated between samples; 0 where there are no heights.
+## Ground height: the heights between samples, finished under buildings and round lakes; 0 where there are none.
 func height(x: float, y: float) -> float:
 	if not has_heights:
 		return 0.0
-	var fx := clampf((x - _hx0) / _hcell, 0.0, float(_hw - 1))
-	var fy := clampf((y - _hy0) / _hcell, 0.0, float(_hh - 1))
-	var i := mini(int(fx), _hw - 2)
-	var j := mini(int(fy), _hh - 2)
-	var tx := fx - i
-	var ty := fy - j
-	var a := _heights[j * _hw + i]
-	var b := _heights[j * _hw + i + 1]
-	var c := _heights[(j + 1) * _hw + i]
-	var d := _heights[(j + 1) * _hw + i + 1]
-	return lerpf(lerpf(a, b, tx), lerpf(c, d, tx), ty)
+	var h := raw_height(x, y)
+	var k := key(int(floor(x / PAD_BUCKET)), int(floor(y / PAD_BUCKET)))
+	var list = _pads.get(k)
+	if list != null:
+		h = _levelled(list, x, y, h)
+	list = _shores.get(k)
+	if list != null:
+		h = _shored(list, x, y, h)
+	return h
 
 ## The area the heights cover (the world plus whatever margin the generator gave it).
 func extent() -> Rect2:

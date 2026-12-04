@@ -95,9 +95,12 @@ func setup(p_info: Dictionary, p_world: RefCounted) -> void:
 	e.ambient_light_energy = 0.38
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	e.tonemap_exposure = 0.95
+	e.adjustment_enabled = true # a little more depth and colour than the tone mapper leaves
+	e.adjustment_contrast = 1.07
+	e.adjustment_saturation = 1.1
 	e.fog_enabled = true
 	e.fog_light_color = Color("a9bfc9")
-	e.fog_density = 0.0018
+	e.fog_density = 0.0012
 	e.fog_sky_affect = 0.0
 	# Forward+ extras. The Compatibility renderer ignores what it cannot do, so these are safe either way.
 	e.glow_enabled = true # bloom on torches, loot beams and anything brighter than white
@@ -109,7 +112,7 @@ func setup(p_info: Dictionary, p_world: RefCounted) -> void:
 	e.ssao_radius = 1.6
 	e.ssao_intensity = 1.8
 	e.volumetric_fog_enabled = true # a light haze that the sun shafts through
-	e.volumetric_fog_density = 0.0035
+	e.volumetric_fog_density = 0.0024
 	e.volumetric_fog_albedo = Color("dfe8ee")
 	e.volumetric_fog_anisotropy = 0.35
 	e.volumetric_fog_length = 140.0
@@ -815,11 +818,11 @@ func build_cell(cx: int, cy: int) -> Node3D:
 				var b: Array = o["b"]
 				var short := minf(float(b[2]) - float(b[0]), float(b[3]) - float(b[1]))
 				node.add_child(_crag_rocks(b, clampf(short * 0.7, 8.0, 28.0), short / 2.0))
-				node.add_child(_rim_rocks(b, float(o.get("y", 0.0)), 9.0))
+				node.add_child(_rim_rocks(b, float(o.get("y", 0.0)), 9.0, INF, batch))
 				_crag_diggings(b, int(o.get("v", 0)), batch)
 			"lake":
 				var b: Array = o["b"]
-				node.add_child(_rim_rocks(b, float(o.get("y", 0.0)), 5.0, float(o.get("y", 0.0)) - 0.45))
+				node.add_child(_rim_rocks(b, float(o.get("y", 0.0)), 5.0, float(o.get("y", 0.0)) - 0.45, batch))
 				node.add_child(_dock(b, float(o.get("y", 0.0)) - 0.45, int(o.get("v", 0))))
 				_crannog(b, float(o.get("y", 0.0)) - 0.45, int(o.get("v", 0)), batch)
 			"tree", "tree_bare", "bush", "rock", "boulder", "spire":
@@ -3367,7 +3370,7 @@ func _crannog(b: Array, water: float, v: int, batch: Dictionary) -> void:
 		_batch(batch, boat, [Transform3D(Basis(Vector3.UP, 0.7), Vector3(bp.x, water - 0.05, bp.y))], 0.0)
 
 ## Rocks along a box's edge, every `gap` units or so, from the box's corner so every client agrees.
-func _rim_rocks(b: Array, ground: float, gap: float, lake_level := INF) -> Node3D:
+func _rim_rocks(b: Array, ground: float, gap: float, lake_level := INF, batch = null) -> Node3D:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = (int(b[0]) * 73856093) ^ (int(b[1]) * 19349663)
 	var picks := ["Rock_1_A_Color1", "Rock_1_J_Color1", "Rock_2_A_Color1", "Rock_3_E_Color1"]
@@ -3391,6 +3394,22 @@ func _rim_rocks(b: Array, ground: float, gap: float, lake_level := INF) -> Node3
 				if w.is_finite():
 					p = w - inward * rng.randf_range(2.0, 4.0)
 					y = height(p.x, p.y) - 0.3
+			if batch != null and not regions.pieces.is_empty():
+				# The region's own stone: a few boulders and slabs along a shore, bigger ones under a crag.
+				var lake := lake_level < INF
+				var roll := rng.randi()
+				var u := rng.randf()
+				var sz := rng.randf_range(0.7, 1.3) if lake else rng.randf_range(1.2, 2.0)
+				var turn := rng.randf() * TAU
+				if lake and roll % 5 > 1:
+					continue
+				var reg: int = regions.region_at(p)
+				var pth: String = regions.piece(RegionsScript.weighted((RegionsScript.ROCKS if lake else RegionsScript.BOULDERS)[reg], u), roll / 5)
+				if pth != "":
+					if not batch.has(pth):
+						batch[pth] = []
+					batch[pth].append(Transform3D(Basis(Vector3.UP, turn).scaled(Vector3.ONE * sz), Vector3(p.x, height(p.x, p.y) - 0.15 * sz, p.y)))
+					continue
 			var pick: String = picks[rng.randi() % picks.size()]
 			if not per.has(pick):
 				per[pick] = []

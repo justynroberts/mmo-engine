@@ -306,6 +306,21 @@ func ground_map(cx: int, cy: int) -> PackedByteArray:
 		stamp.call(box, 0, road)
 		if hw >= 3.4:
 			stamp.call(box, 1, road)
+	# Squares: the city's paved from side to side, a village's worn to bare earth by its fairs and its folk.
+	for sq in towns.grounds:
+		var r: Rect2 = sq
+		if not r.grow(3.0).intersects(cell):
+			continue
+		any = true
+		var paved: bool = towns.in_city(r.get_center())
+		var soft := 2.0 if paved else 5.0
+		var full := 1.0 if paved else 0.7
+		var worn := func(p: Vector2) -> float:
+			var edge := minf(minf(p.x - r.position.x, r.end.x - p.x), minf(p.y - r.position.y, r.end.y - p.y))
+			return full * clampf((edge + 1.0) / soft, 0.0, 1.0)
+		stamp.call(r.grow(1.0), 0, worn)
+		if paved:
+			stamp.call(r.grow(1.0), 1, worn)
 	# Fields (g where there is no road): 0.5 for furrows along x, 1.0 along z. A world file's own fields go in the
 	# field map instead (field_map), which carries their crop and the angle of their furrows.
 	for f in ([] if world.farms else fields_in(cell)):
