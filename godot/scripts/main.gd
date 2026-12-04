@@ -311,6 +311,9 @@ func _ready() -> void:
 	world_map = MapScript.new()
 	world_map.visible = false
 	hud.add_child(world_map)
+	world_map.travel.connect(func(at: Vector2):
+		net.say("/goto %d %d" % [roundi(at.x), roundi(at.y)], false)
+		world_map.visible = false)
 	hud.slot_pressed.connect(func(i: int): net.use_slot(i))
 	hud.material_pressed.connect(func(i: int): build_kind = i)
 	hud.mode_pressed.connect(func(): _set_building(not building))
@@ -3334,6 +3337,7 @@ func _toggle_map() -> void:
 		if theme.has_method("map_area"):
 			world_map.detail_source = theme.map_area
 	world_map.visible = not world_map.visible
+	world_map.can_travel = god
 
 func _attack() -> void:
 	if attack_id < 0 or t_total < next_swing:

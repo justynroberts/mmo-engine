@@ -240,6 +240,35 @@ pub fn command(sim: &mut Sim, clients: &mut Clients, slot: usize, text: &str) ->
             sim.set_god(slot, on);
             say(clients, slot, if on { "God mode on: you cannot die and never run out of energy." } else { "God mode off." });
         }
+        // A god travels anywhere at once: "/goto X Y" (world units) or "/goto <place>" (by title, the closest
+        // match). The map sends it for a right click while god mode is on.
+        "goto" | "tp" => {
+            if !sim.ents.god[slot] {
+                say(clients, slot, "Only in god mode (/god).");
+                return true;
+            }
+            let arg = rest.trim();
+            let nums: Vec<f32> = arg.split(|c: char| c == ',' || c.is_whitespace()).filter(|t| !t.is_empty()).filter_map(|t| t.parse().ok()).collect();
+            let to = if nums.len() == 2 {
+                Some((nums[0], nums[1], format!("{:.0}, {:.0}", nums[0], nums[1])))
+            } else if !arg.is_empty() {
+                let want = arg.to_lowercase();
+                let pick = sim.places.iter().filter(|p| !p.title.is_empty()).find(|p| p.title.to_lowercase() == want)
+                    .or_else(|| sim.places.iter().filter(|p| !p.title.is_empty()).filter(|p| p.title.to_lowercase().contains(&want)).min_by_key(|p| p.title.len()));
+                pick.map(|p| (p.x, p.y, p.title.clone()))
+            } else {
+                None
+            };
+            let Some((x, y, label)) = to else {
+                say(clients, slot, "Go where? /goto X Y, or /goto and a place's name.");
+                return true;
+            };
+            if sim.put(slot, x, y) {
+                say(clients, slot, &format!("You are at {label}."));
+            } else {
+                say(clients, slot, &format!("Nowhere to stand at {label}."));
+            }
+        }
         "who" => {
             let mut names: Vec<String> = (0..sim.ents.high)
                 .filter(|&s| sim.ents.alive[s] && sim.ents.owner[s] < DRIVEN)

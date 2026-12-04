@@ -15,6 +15,9 @@ var places: Array = []
 const MOOD_INK := {"dread": Color("d0503c"), "fair": Color("8fd06a"), "wild": Color("3f8f5a"), "blessed": Color("f0cc60")}
 const MOOD_KEY := {"dread": "dangerous country", "fair": "fair country", "wild": "wild country", "blessed": "holy ground"}
 var marks: Array = []
+## In god mode a right click on the map takes you there (main.gd sends "/goto X Y").
+signal travel(at: Vector2)
+var can_travel := false
 ## Fog of war (explored.gd): laid over the picture, and places and marks in it left unnamed.
 var explored: RefCounted
 
@@ -84,6 +87,9 @@ func _gui_input(ev: InputEvent) -> void:
 		return
 	if ev is InputEventMouseButton and ev.pressed and ev.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 		_zoom(1.25 if ev.button_index == MOUSE_BUTTON_WHEEL_UP else 0.8, ev.position)
+		accept_event()
+	elif ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_RIGHT and ev.pressed and can_travel and _map_rect.has_point(ev.position):
+		travel.emit(view.position + (ev.position - _map_rect.position) / _map_rect.size * view.size.x)
 		accept_event()
 	elif ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
 		if ev.double_click:
@@ -365,5 +371,7 @@ func _draw() -> void:
 		draw_string(font, Vector2(kx + 18, ky), k[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, INK)
 		ky += 22.0
 	var help := ["Wheel to zoom (%.1fx)" % zoom, "Drag to move", "Double click: all of it", "M or Esc to close"]
+	if can_travel:
+		help.insert(3, "Right click: go there (god)")
 	for i in help.size():
 		draw_string(font, Vector2(kx, origin.y + side - (help.size() - 1 - i) * 18.0), help[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, MUTED)

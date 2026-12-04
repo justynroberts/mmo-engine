@@ -3866,6 +3866,21 @@ mod tests {
     }
 
     #[test]
+    fn a_god_goes_anywhere_with_goto() {
+        let mut s = sim();
+        let a = s.spawn(0).unwrap();
+        place(&mut s, a, 100.0, 100.0);
+        let mut c = crate::net::Clients::default();
+        crate::social::command(&mut s, &mut c, a, "/goto 300 400");
+        assert_eq!((s.ents.x[a], s.ents.y[a]), (100.0, 100.0), "not without god mode");
+        s.set_god(a, true);
+        crate::social::command(&mut s, &mut c, a, "/goto 300, 400");
+        assert_eq!((s.ents.x[a], s.ents.y[a]), (300.0, 400.0));
+        crate::social::command(&mut s, &mut c, a, "/goto 9000 9000");
+        assert_eq!((s.ents.x[a], s.ents.y[a]), (300.0, 400.0), "nowhere off the world");
+    }
+
+    #[test]
     fn a_god_runs_at_top_speed_until_god_mode_is_off() {
         use proto::game::{AttrFile, OnZeroFile};
         let mut g = proto::game::GameFile::default_game();
